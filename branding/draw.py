@@ -540,15 +540,19 @@ def dog_icon(frame):
     return canvas.image
 
 
-def divider():
+def divider(frame=0):
+    """A strip of the cloth. A breath of wind runs along its hem once per loop, and frame 0 hangs still."""
     canvas = Canvas(240, 7)
+    front = (frame - 1) * 42 / (FRAMES - 2)
     for x in range(240):
-        for y in range((3, 4, 5, 6, 6, 5, 4, 3)[x % 8]):
+        behind = front - x // 8
+        wind = 1 if 0 < behind < 12 and math.sin(2 * math.pi * behind / 4) > 0 else 0
+        for y in range((3, 4, 5, 6, 6, 5, 4, 3)[x % 8] + wind):
             canvas.dot(x, y, gingham(x, y))
     return canvas.image
 
 
-def save(name, frames, scale):
+def save(name, frames, scale, disposal=1):
     big = [f.resize((f.width * scale, f.height * scale), Image.NEAREST) for f in frames]
     # One palette for all frames, with the last color for see-through pixels.
     sheet = Image.new("RGB", (frames[0].width, frames[0].height * len(frames)))
@@ -561,7 +565,7 @@ def save(name, frames, scale):
         p.paste(255, mask=f.getchannel("A").point(lambda a: 255 if a < 128 else 0))
         out.append(p)
     transparent = {"transparency": 255} if min(frames[0].getchannel("A").getextrema()) < 128 else {}
-    out[0].save(OUT / name, save_all=True, append_images=out[1:], duration=FRAME_MS, loop=0, optimize=False, disposal=1, **transparent)
+    out[0].save(OUT / name, save_all=True, append_images=out[1:], duration=FRAME_MS, loop=0, optimize=False, disposal=disposal, **transparent)
 
 
 if __name__ == "__main__":
@@ -570,8 +574,9 @@ if __name__ == "__main__":
     save("logo.gif", logo, 8)
     for name, draw in (("cooling", cooling_icon), ("fox", fox_icon), ("gift", gift_icon), ("dog", dog_icon)):
         save(f"icon-{name}.gif", [draw(i) for i in range(FRAMES)], 3)
-    strip = divider()
-    strip.resize((960, 28), Image.NEAREST).save(OUT / "divider.png", optimize=True)
+    # The hem uncovers what is behind it, so every frame has to start empty.
+    save("divider.gif", [divider(i) for i in range(FRAMES)], 4, disposal=2)
+    divider().resize((960, 28), Image.NEAREST).save(OUT / "divider.png", optimize=True)
     still = logo[22]
     still.resize((512, 512), Image.NEAREST).save(OUT / "logo.png", optimize=True)
     still.resize((128, 128), Image.NEAREST).save(ICON, optimize=True)
