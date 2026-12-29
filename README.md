@@ -20,7 +20,7 @@ A small [Farmer's Delight](https://www.curseforge.com/minecraft/mc-mods/farmers-
 
 </div>
 
-<img src="branding/divider.png" alt="" width="100%">
+<img src="branding/divider.gif" alt="" width="100%">
 
 ## What it does
 
@@ -62,7 +62,7 @@ A small [Farmer's Delight](https://www.curseforge.com/minecraft/mc-mods/farmers-
 > [!TIP]
 > Want a visitor? Sneak, or watch from indoors through the glass. Foxes that trust you don't care either way. They will rob you to your face.
 
-<img src="branding/divider.png" alt="" width="100%">
+<img src="branding/divider.gif" alt="" width="100%">
 
 ## Versions
 
@@ -113,7 +113,7 @@ On a server, the settings of the server count. Foxes also leave pies alone when 
 
 </details>
 
-<img src="branding/divider.png" alt="" width="100%">
+<img src="branding/divider.gif" alt="" width="100%">
 
 ## Building
 
