@@ -1,0 +1,316 @@
+package isensehostility.windowsilldelight;
+
+import isensehostility.windowsilldelight.mixin.FoxAccessor;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.NonNullList;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.ContainerHelper;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.animal.fox.Fox;
+import net.minecraft.world.entity.animal.wolf.Wolf;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
+import vectorwing.farmersdelight.common.block.PieBlock;
+
+public class WindowsillBlockEntity extends SyncedBlockEntity {
+    /** Gifts lie where the stolen slices were, and pies have four slices. */
+    public static final int GIFT_SLOTS = 4;
+
+    private static final int FIRST_SNIFF_DELAY = 200;
+    private static final int SNIFF_INTERVAL = 100;
+    private static final int THEFT_COOLDOWN = 600;
+    private static final double DOG_GUARD_RADIUS = 8.0;
+
+    /** The whole pie as it was put down. Empty when there is none. */
+    private ItemStack pie = ItemStack.EMPTY;
+    private int slicesTaken;
+    private int coolingTicks;
+    private boolean cooled;
+    private NonNullList<ItemStack> gifts = NonNullList.withSize(GIFT_SLOTS, ItemStack.EMPTY);
+
+    /** The value of {@link #coolingTicks} at which the smell reaches the next fox. Not saved. */
+    private int nextSniff = FIRST_SNIFF_DELAY;
+
+    public WindowsillBlockEntity(BlockPos pos, BlockState state) {
+        super(WindowsillDelight.windowsillEntity(), pos, state);
+    }
+
+    // ---- What is on the shelf ----
+
+    @Nullable
+    private PieBlock pieBlock() {
+        return pie.isEmpty() ? null : PieSlices.pieOf(pie);
+    }
+
+    public boolean hasPie() {
+        return pieBlock() != null;
+    }
+
+    public boolean hasGifts() {
+        return gifts.stream().anyMatch(gift -> !gift.isEmpty());
+    }
+
+    public boolean isEmpty() {
+        return !hasPie() && !hasGifts();
+    }
+
+    public boolean isSteaming() {
+        return !cooled && hasPie();
+    }
+
+    public boolean isCooled() {
+        return cooled && hasPie();
+    }
+
+    public int slicesLeft() {
+        PieBlock block = pieBlock();
+        return block == null ? 0 : block.getMaxBites() - slicesTaken;
+    }
+
+    public List<ItemStack> gifts() {
+        return gifts;
+    }
+
+    /** The pie as a placed block, for rendering. Its first slices are the ones facing away from the window. */
+    @Nullable
+    public BlockState pieState() {
+        PieBlock block = pieBlock();
+        return block == null ? null : block.defaultBlockState()
+                .setValue(PieBlock.FACING, getBlockState().getValue(WindowsillBlock.FACING).getOpposite())
+                .setValue(PieBlock.BITES, Math.min(slicesTaken, 3));
+    }
+
+    public void setPie(ItemStack stack) {
+        pie = stack;
+        slicesTaken = 0;
+        coolingTicks = 0;
+        cooled = false;
+        nextSniff = FIRST_SNIFF_DELAY;
+        contentsChanged();
+    }
+
+    /** Removes one slice from the pie. Only call this when there is one. */
+    public ItemStack takeSlice() {
+        PieBlock block = pieBlock();
+        if (block == null) {
+            return ItemStack.EMPTY;
+        }
+        ItemStack slice = PieSlices.slice(block, cooled);
+        if (++slicesTaken >= block.getMaxBites()) {
+            clearPie();
+        }
+        contentsChanged();
+        return slice;
+    }
+
+    public void eatSlice(Player player) {
+        ItemStack leftover = takeSlice().finishUsingItem(player.level(), player);
+        // Pies of other mods may come on a plate. In creative mode, the slice itself is what is left.
+        if (!leftover.isEmpty() && !player.hasInfiniteMaterials()) {
+            PlayerItems.give(player, leftover);
+        }
+    }
+
+    /** A pie can be picked up again as long as it is whole and still warm. */
+    public boolean canTakeBackPie() {
+        return isSteaming() && slicesTaken == 0;
+    }
+
+    public ItemStack takeBackPie() {
+        ItemStack stack = pie;
+        clearPie();
+        contentsChanged();
+        return stack;
+    }
+
+    public List<ItemStack> takeGifts() {
+        List<ItemStack> taken = gifts.stream().filter(gift -> !gift.isEmpty()).toList();
+        gifts = NonNullList.withSize(GIFT_SLOTS, ItemStack.EMPTY);
+        contentsChanged();
+        return taken;
+    }
+
+    @Override
+    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+        super.preRemoveSideEffects(pos, state);
+        if (level != null) {
+            removeContents().forEach(stack -> Block.popResource(level, pos, stack));
+        }
+    }
+
+    private List<ItemStack> removeContents() {
+        List<ItemStack> contents = new ArrayList<>(gifts.stream().filter(gift -> !gift.isEmpty()).toList());
+        PieBlock block = pieBlock();
+        if (canTakeBackPie()) {
+            contents.add(pie);
+        } else if (block != null) {
+            contents.add(PieSlices.slice(block, cooled).copyWithCount(slicesLeft()));
+        }
+        gifts.clear();
+        clearPie();
+        return contents;
+    }
+
+    private void clearPie() {
+        pie = ItemStack.EMPTY;
+        slicesTaken = 0;
+        coolingTicks = 0;
+        cooled = false;
+    }
+
+    private void contentsChanged() {
+        setChanged();
+        if (level != null && !level.isClientSide()) {
+            BlockState state = getBlockState();
+            BlockState updated = state.setValue(WindowsillBlock.OCCUPIED, !isEmpty());
+            if (updated != state) {
+                level.setBlock(worldPosition, updated, Block.UPDATE_ALL);
+            }
+            level.sendBlockUpdated(worldPosition, state, updated, Block.UPDATE_CLIENTS);
+        }
+    }
+
+    // ---- Cooling ----
+
+    static void serverTick(Level level, BlockPos pos, BlockState state, WindowsillBlockEntity sill) {
+        Settings settings = WindowsillDelight.platform().settings();
+        if (settings == null || !sill.isSteaming()) {
+            return;
+        }
+        sill.coolingTicks++;
+        if (sill.coolingTicks >= settings.coolingSeconds() * 20) {
+            sill.cooled = true;
+            sill.contentsChanged();
+            level.playSound(null, pos, SoundEvents.NOTE_BLOCK_CHIME.value(), SoundSource.BLOCKS, 0.6F, 1.6F);
+            return;
+        }
+        if (sill.coolingTicks % 20 == 0) {
+            level.blockEntityChanged(pos);
+        }
+        if (sill.coolingTicks >= sill.nextSniff) {
+            sill.nextSniff = sill.coolingTicks + SNIFF_INTERVAL;
+            if (settings.foxesStealPies()) {
+                sill.temptFox((ServerLevel) level, settings.smellRadius());
+            }
+        }
+    }
+
+    static void clientTick(Level level, BlockPos pos, BlockState state, WindowsillBlockEntity sill) {
+        RandomSource random = level.getRandom();
+        if (sill.isSteaming() && random.nextFloat() < 0.15F) {
+            level.addParticle(FarmersDelight.steam(),
+                    pos.getX() + 0.5 + (random.nextDouble() - 0.5) * 0.5,
+                    pos.getY() + 0.4,
+                    pos.getZ() + 0.5 + (random.nextDouble() - 0.5) * 0.5,
+                    0.0, random.nextBoolean() ? 0.015 : 0.005, 0.0);
+        }
+    }
+
+    // ---- Foxes ----
+
+    /** Lures the closest fox that can get here, unless one is already on its way. */
+    private void temptFox(ServerLevel level, int smellRadius) {
+        if (isGuardedByDog()) {
+            return;
+        }
+        List<Fox> foxes = level.getEntitiesOfClass(Fox.class, new AABB(worldPosition).inflate(smellRadius));
+        for (Fox fox : foxes) {
+            StealPieGoal goal = StealPieGoal.of(fox);
+            if (goal != null && goal.isAfter(worldPosition)) {
+                return;
+            }
+        }
+        foxes.sort(Comparator.comparingDouble(fox -> fox.distanceToSqr(Vec3.atCenterOf(worldPosition))));
+        for (Fox fox : foxes) {
+            StealPieGoal goal = StealPieGoal.of(fox);
+            if (goal != null && goal.tempt(this)) {
+                return;
+            }
+        }
+    }
+
+    /** Vanilla foxes only fear wild wolves, but nobody steals pie from under a good dog's nose. */
+    public boolean isGuardedByDog() {
+        return level != null && !level.getEntitiesOfClass(Wolf.class, new AABB(worldPosition).inflate(DOG_GUARD_RADIUS), Wolf::isTame).isEmpty();
+    }
+
+    /** The fox takes a slice and leaves something in its place: what it was carrying, or else a gift. */
+    void tradeWithFox(ServerLevel level, Fox fox) {
+        ItemStack carried = fox.getItemBySlot(EquipmentSlot.MAINHAND);
+        if (carried.isEmpty()) {
+            LootParams params = new LootParams.Builder(level)
+                    .withParameter(LootContextParams.ORIGIN, fox.position())
+                    .withParameter(LootContextParams.THIS_ENTITY, fox)
+                    .create(LootContextParamSets.GIFT);
+            level.getServer().reloadableRegistries().getLootTable(WindowsillDelight.FOX_GIFT).getRandomItems(params)
+                    .forEach(this::addGift);
+        } else {
+            addGift(carried);
+        }
+        fox.setItemSlot(EquipmentSlot.MAINHAND, takeSlice());
+        fox.setGuaranteedDrop(EquipmentSlot.MAINHAND);
+        ((FoxAccessor) fox).windowsilldelight$setTicksSinceEaten(0);
+
+        nextSniff = coolingTicks + THEFT_COOLDOWN;
+    }
+
+    /** Puts a gift where the next slice is about to go missing, or in the nearest free spot. */
+    private void addGift(ItemStack gift) {
+        for (int i = 0; i < GIFT_SLOTS; i++) {
+            int slot = (slicesTaken + i) % GIFT_SLOTS;
+            if (gifts.get(slot).isEmpty()) {
+                gifts.set(slot, gift);
+                return;
+            }
+        }
+        Block.popResource(level, worldPosition, gift);
+    }
+
+    static boolean isCarryingFood(Fox fox) {
+        return fox.getItemBySlot(EquipmentSlot.MAINHAND).has(DataComponents.FOOD);
+    }
+
+    // ---- Saving ----
+
+    @Override
+    protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        if (!pie.isEmpty()) {
+            output.store("Pie", ItemStack.CODEC, pie);
+            output.putInt("SlicesTaken", slicesTaken);
+            output.putInt("CoolingTicks", coolingTicks);
+            output.putBoolean("Cooled", cooled);
+        }
+        ContainerHelper.saveAllItems(output, gifts, false);
+    }
+
+    @Override
+    protected void loadAdditional(ValueInput input) {
+        super.loadAdditional(input);
+        pie = input.read("Pie", ItemStack.CODEC).orElse(ItemStack.EMPTY);
+        slicesTaken = input.getIntOr("SlicesTaken", 0);
+        coolingTicks = input.getIntOr("CoolingTicks", 0);
+        cooled = input.getBooleanOr("Cooled", false);
+        nextSniff = Math.max(FIRST_SNIFF_DELAY, coolingTicks + SNIFF_INTERVAL);
+        gifts = NonNullList.withSize(GIFT_SLOTS, ItemStack.EMPTY);
+        ContainerHelper.loadAllItems(input, gifts);
+    }
+}

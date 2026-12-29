@@ -1,0 +1,45 @@
+neoForge {
+    version = loader_version
+
+    if (project.hasProperty('parchment_version')) {
+        parchment {
+            mappingsVersion = parchment_version
+            minecraftVersion = minecraft_version
+        }
+    }
+
+    addModdingDependenciesTo(sourceSets.gametest)
+
+    runs {
+        client {
+            client()
+        }
+        server {
+            server()
+            programArgument '--nogui'
+        }
+        gameTestServer {
+            type = 'gameTestServer'
+            if (line == '26.x') {
+                // Farmer's Delight comes with tests of its own.
+                programArguments.addAll '--tests', "$mod_id:*"
+            }
+        }
+        configureEach {
+            systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
+            logLevel = org.slf4j.event.Level.INFO
+        }
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet(sourceSets.main)
+            sourceSet(sourceSets.gametest)
+        }
+    }
+}
+
+dependencies {
+    implementation farmersdelight_dependency
+    gametestImplementation farmersdelight_dependency
+}

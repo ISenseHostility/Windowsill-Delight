@@ -1,0 +1,28 @@
+pluginManagement {
+    repositories {
+        maven { url = 'https://maven.fabricmc.net/' }
+        maven { url = 'https://maven.neoforged.net/releases' }
+        gradlePluginPortal()
+    }
+}
+
+plugins {
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
+rootProject.name = 'windowsill-delight'
+
+// Every target builds one jar. Its settings are in the gradle.properties of its folder.
+def target(String minecraft, String loader, String path) {
+    include "$minecraft-$loader"
+    project(":$minecraft-$loader").projectDir = file("versions/$path")
+}
+
+target '1.20.1', 'forge', '1.20.1/forge'
+target '1.20.1', 'fabric', '1.20.1/fabric'
+target '1.21.1', 'neoforge', '1.21.1/neoforge'
+target '1.21.1', 'fabric', '1.21.1/fabric'
+['26.1.2', '26.2', '26.3', '26.4.1'].each { minecraft ->
+    target minecraft, 'neoforge', "26.x/neoforge/$minecraft"
+    target minecraft, 'fabric', "26.x/fabric/$minecraft"
+}

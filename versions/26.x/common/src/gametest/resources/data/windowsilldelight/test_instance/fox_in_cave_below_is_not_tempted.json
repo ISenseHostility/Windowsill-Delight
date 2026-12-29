@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:function",
+  "function": "windowsilldelight:fox_in_cave_below_is_not_tempted",
+  "environment": "minecraft:default",
+  "structure": "windowsilldelight:yard",
+  "max_ticks": 800
+}

@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:function",
+  "function": "windowsilldelight:cooled_slices_last_twice_as_long",
+  "environment": "minecraft:default",
+  "structure": "windowsilldelight:yard",
+  "max_ticks": 100
+}

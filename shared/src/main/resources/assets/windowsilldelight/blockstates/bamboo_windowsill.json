@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "windowsilldelight:block/bamboo_windowsill"
+    },
+    "facing=east": {
+      "model": "windowsilldelight:block/bamboo_windowsill",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "windowsilldelight:block/bamboo_windowsill",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "windowsilldelight:block/bamboo_windowsill",
+      "y": 270
+    }
+  }
+}

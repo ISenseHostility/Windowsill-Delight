@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "group": "windowsill",
+  "pattern": [
+    "SSS",
+    " T "
+  ],
+  "key": {
+    "S": "minecraft:cherry_slab",
+    "T": "minecraft:cherry_trapdoor"
+  },
+  "result": {
+    "id": "windowsilldelight:cherry_windowsill",
+    "count": 2
+  }
+}

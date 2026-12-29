@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:function",
+  "function": "windowsilldelight:fox_cannot_reach_through_glass",
+  "environment": "minecraft:default",
+  "structure": "windowsilldelight:yard",
+  "max_ticks": 800
+}

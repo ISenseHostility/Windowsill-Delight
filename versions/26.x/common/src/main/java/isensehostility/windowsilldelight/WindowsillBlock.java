@@ -1,0 +1,182 @@
+package isensehostility.windowsilldelight;
+
+import com.mojang.serialization.MapCodec;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BaseEntityBlock;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.HorizontalDirectionalBlock;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.RenderShape;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityTicker;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.level.pathfinder.PathComputationType;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import org.jspecify.annotations.Nullable;
+import vectorwing.farmersdelight.common.utility.ItemUtils;
+
+/** A shelf that sits in front of a window. Holds one pie, and whatever foxes leave behind for it. */
+public class WindowsillBlock extends BaseEntityBlock {
+    /** Points away from the window. */
+    public static final EnumProperty<Direction> FACING = HorizontalDirectionalBlock.FACING;
+    /** Whether there is a pie or a gift on the shelf. */
+    public static final BooleanProperty OCCUPIED = BooleanProperty.create("occupied");
+
+    private static final VoxelShape PIE = Block.box(2, 2, 2, 14, 6, 14);
+    private static final VoxelShape[] SHELVES = {
+            Block.box(0, 0, 0, 16, 2, 15), // south
+            Block.box(1, 0, 0, 16, 2, 16), // west
+            Block.box(0, 0, 1, 16, 2, 16), // north
+            Block.box(0, 0, 0, 15, 2, 16), // east
+    };
+
+    public WindowsillBlock(Properties properties) {
+        super(properties);
+        registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(OCCUPIED, false));
+    }
+
+    /** Every block needs one of these until 26.2. It is only used to write down what the game consists of. */
+    protected MapCodec<WindowsillBlock> codec() {
+        return MapCodec.unit(this);
+    }
+
+    @Override
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        builder.add(FACING, OCCUPIED);
+    }
+
+    @Override
+    public BlockState getStateForPlacement(BlockPlaceContext context) {
+        Direction face = context.getClickedFace();
+        return defaultBlockState().setValue(FACING, face.getAxis().isHorizontal() ? face : context.getHorizontalDirection().getOpposite());
+    }
+
+    @Override
+    protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        VoxelShape shelf = SHELVES[state.getValue(FACING).get2DDataValue()];
+        return state.getValue(OCCUPIED) ? Shapes.or(shelf, PIE) : shelf;
+    }
+
+    private static SoundEvent placeSound() {
+        // Looked up by name, because the constant depends on the version.
+        return BuiltInRegistries.SOUND_EVENT.getValue(Identifier.withDefaultNamespace("block.wool.place"));
+    }
+
+    @Override
+    protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+        if (level.getBlockEntity(pos) instanceof WindowsillBlockEntity sill) {
+            if (sill.hasPie() && ItemUtils.isKnife(stack)) {
+                if (!level.isClientSide()) {
+                    Block.popResourceFromFace(level, pos, hit.getDirection() == Direction.DOWN ? Direction.UP : hit.getDirection(), sill.takeSlice());
+                    level.playSound(null, pos, FarmersDelight.sliceSound(), SoundSource.PLAYERS, 0.8F, 0.8F);
+                }
+                return InteractionResult.SUCCESS;
+            }
+            if (sill.isEmpty() && PieSlices.isPie(stack)) {
+                if (!level.isClientSide()) {
+                    sill.setPie(player.hasInfiniteMaterials() ? stack.copyWithCount(1) : stack.split(1));
+                    level.playSound(null, pos, placeSound(), SoundSource.BLOCKS, 1.0F, 0.8F);
+                }
+                return InteractionResult.SUCCESS;
+            }
+        }
+        return InteractionResult.TRY_WITH_EMPTY_HAND;
+    }
+
+    @Override
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        if (!(level.getBlockEntity(pos) instanceof WindowsillBlockEntity sill) || sill.isEmpty()) {
+            return InteractionResult.PASS;
+        }
+        if (sill.hasGifts()) {
+            if (!level.isClientSide()) {
+                sill.takeGifts().forEach(gift -> PlayerItems.give(player, gift));
+                level.playSound(null, pos, SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.4F, 1.4F);
+            }
+            return InteractionResult.SUCCESS;
+        }
+        if (player.isSecondaryUseActive() && sill.canTakeBackPie()) {
+            if (!level.isClientSide()) {
+                PlayerItems.give(player, sill.takeBackPie());
+            }
+            return InteractionResult.SUCCESS;
+        }
+        if (player.canEat(false)) {
+            if (!level.isClientSide()) {
+                sill.eatSlice(player);
+            }
+            return InteractionResult.SUCCESS;
+        }
+        return InteractionResult.PASS;
+    }
+
+    @Override
+    protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston) {
+        level.updateNeighbourForOutputSignal(pos, this);
+    }
+
+    @Override
+    protected boolean hasAnalogOutputSignal(BlockState state) {
+        return true;
+    }
+
+    /** Like Farmer's Delight pies: one level per remaining slice. */
+    @Override
+    protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos, Direction side) {
+        return level.getBlockEntity(pos) instanceof WindowsillBlockEntity sill ? sill.slicesLeft() : 0;
+    }
+
+    @Override
+    protected boolean isPathfindable(BlockState state, PathComputationType type) {
+        return false;
+    }
+
+    @Override
+    protected BlockState rotate(BlockState state, Rotation rotation) {
+        return state.setValue(FACING, rotation.rotate(state.getValue(FACING)));
+    }
+
+    @Override
+    protected BlockState mirror(BlockState state, Mirror mirror) {
+        return state.rotate(mirror.getRotation(state.getValue(FACING)));
+    }
+
+    @Override
+    protected RenderShape getRenderShape(BlockState state) {
+        return RenderShape.MODEL;
+    }
+
+    @Override
+    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+        return new WindowsillBlockEntity(pos, state);
+    }
+
+    @Nullable
+    @Override
+    public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
+        return createTickerHelper(type, WindowsillDelight.windowsillEntity(),
+                level.isClientSide() ? WindowsillBlockEntity::clientTick : WindowsillBlockEntity::serverTick);
+    }
+}

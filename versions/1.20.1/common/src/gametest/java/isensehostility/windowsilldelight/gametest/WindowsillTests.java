@@ -1,0 +1,443 @@
+package isensehostility.windowsilldelight.gametest;
+
+import com.mojang.authlib.GameProfile;
+import isensehostility.windowsilldelight.PieSlices;
+import isensehostility.windowsilldelight.StealPieGoal;
+import isensehostility.windowsilldelight.WindowsillBlock;
+import isensehostility.windowsilldelight.WindowsillBlockEntity;
+import isensehostility.windowsilldelight.WindowsillDelight;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.Consumer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.NonNullList;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.gametest.framework.GameTestGenerator;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.gametest.framework.TestFunction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.animal.Fox;
+import net.minecraft.world.entity.animal.Wolf;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.CraftingMenu;
+import net.minecraft.world.inventory.TransientCraftingContainer;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+
+public class WindowsillTests {
+    static final String YARD = "windowsilldelight:yard";
+    /** In front of a window in the back wall, one block above the ground. The yard's floor is at y = 1. */
+    private static final BlockPos SILL = new BlockPos(6, 3, 2);
+    private static final int COOLING_TICKS = 180 * 20;
+
+    /** Annotations would be shorter, but each mod loader reads those differently. */
+    @GameTestGenerator
+    public static Collection<TestFunction> tests() {
+        List<TestFunction> tests = new ArrayList<>();
+        add(tests, "defaultBatch", "acceptsEveryFarmersDelightPie", 100, WindowsillTests::acceptsEveryFarmersDelightPie);
+        add(tests, "defaultBatch", "coolsDownIntoBetterSlices", 100, WindowsillTests::coolsDownIntoBetterSlices);
+        add(tests, "defaultBatch", "cooledSlicesLastTwiceAsLong", 100, WindowsillTests::cooledSlicesLastTwiceAsLong);
+        add(tests, "defaultBatch", "dropsWhatIsOnIt", 100, WindowsillTests::dropsWhatIsOnIt);
+        add(tests, "defaultBatch", "foxSwapsSliceForGift", 800, WindowsillTests::foxSwapsSliceForGift);
+        add(tests, "defaultBatch", "foxReachesHigherSill", 800, WindowsillTests::foxReachesHigherSill);
+        add(tests, "defaultBatch", "foxLeavesWhatItCarried", 800, WindowsillTests::foxLeavesWhatItCarried);
+        add(tests, "defaultBatch", "foxDropsWhatItWasDoing", 100, WindowsillTests::foxDropsWhatItWasDoing);
+        add(tests, "defaultBatch", "foxCannotReachThroughGlass", 800, WindowsillTests::foxCannotReachThroughGlass);
+        add(tests, "defaultBatch", "foxInCaveBelowIsNotTempted", 800, WindowsillTests::foxInCaveBelowIsNotTempted);
+        add(tests, "defaultBatch", "tameDogGuardsPie", 800, WindowsillTests::tameDogGuardsPie);
+        add(tests, "defaultBatch", "standingPlayerGuardsPie", 800, WindowsillTests::standingPlayerGuardsPie);
+        add(tests, "defaultBatch", "scaredFoxIsNotTempted", 100, WindowsillTests::scaredFoxIsNotTempted);
+        add(tests, "defaultBatch", "crouchingPlayerCanWatch", 800, WindowsillTests::crouchingPlayerCanWatch);
+        add(tests, "defaultBatch", "cooledPieDoesNotSmell", 800, WindowsillTests::cooledPieDoesNotSmell);
+        // Changes a game rule, so it cannot run next to the others.
+        add(tests, "mob_griefing_off", "respectsMobGriefing", 800, WindowsillTests::respectsMobGriefing);
+        add(tests, "defaultBatch", "everyWoodWorks", 100, WindowsillTests::everyWoodWorks);
+        add(tests, "defaultBatch", "everyGiftRollGivesSomething", 100, WindowsillTests::everyGiftRollGivesSomething);
+        return tests;
+    }
+
+    private static void add(List<TestFunction> tests, String batch, String name, int timeout, Consumer<GameTestHelper> test) {
+        tests.add(new TestFunction(batch, name, YARD, timeout, 0L, true, test));
+    }
+
+    // ---- Pies ----
+
+    private static void acceptsEveryFarmersDelightPie(GameTestHelper helper) {
+        WindowsillBlockEntity sill = placeSill(helper, SILL);
+        for (Item item : List.of(fd("apple_pie"), fd("chocolate_pie"), fd("sweet_berry_cheesecake"), Items.PUMPKIN_PIE)) {
+            Player player = player(helper, new ItemStack(item, 2));
+            click(helper, player);
+            helper.assertTrue(sill.isSteaming() && sill.slicesLeft() == 4, item + " should be on the sill");
+            helper.assertTrue(player.getMainHandItem().getCount() == 1, item + " should be used up");
+            helper.assertBlockProperty(SILL, WindowsillBlock.OCCUPIED, true);
+
+            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            player.setShiftKeyDown(true);
+            click(helper, player);
+            helper.assertTrue(sill.isEmpty() && player.getInventory().countItem(item) == 1, "Should get the warm " + item + " back");
+            helper.assertBlockProperty(SILL, WindowsillBlock.OCCUPIED, false);
+        }
+        Player player = player(helper, new ItemStack(Items.CAKE));
+        click(helper, player);
+        helper.assertTrue(sill.isEmpty(), "Cake is not a pie");
+        helper.succeed();
+    }
+
+    private static void coolsDownIntoBetterSlices(GameTestHelper helper) {
+        WindowsillBlockEntity sill = placeSill(helper, SILL);
+        putPie(helper, sill, COOLING_TICKS - 10);
+        helper.assertTrue(sill.isSteaming(), "Should still be steaming");
+        helper.runAfterDelay(20, () -> {
+            helper.assertTrue(sill.isCooled(), "Should be cooled");
+            Player player = player(helper, new ItemStack(fd("iron_knife")));
+            click(helper, player);
+            helper.assertTrue(sill.slicesLeft() == 3, "Knife should cut one slice");
+            ItemStack cut = onlyDrop(helper);
+            helper.assertTrue(cut.is(fd("apple_pie_slice")) && PieSlices.isCooled(cut), "Should cut a cooled slice, got " + cut);
+            helper.assertTrue(ItemStack.isSameItemSameTags(cut, sill.takeSlice()), "Cooled slices should stack");
+            helper.succeed();
+        });
+    }
+
+    private static void cooledSlicesLastTwiceAsLong(GameTestHelper helper) {
+        WindowsillBlockEntity sill = placeSill(helper, SILL);
+        for (boolean cooled : new boolean[] {false, true}) {
+            int expected = cooled ? 1200 : 600;
+            putPie(helper, sill, cooled ? COOLING_TICKS : 0);
+            if (cooled) {
+                CompoundTag tag = sill.saveWithoutMetadata();
+                tag.putBoolean("Cooled", true);
+                sill.load(tag);
+            }
+
+            Player fromSill = player(helper, ItemStack.EMPTY);
+            fromSill.getFoodData().setFoodLevel(10);
+            click(helper, fromSill);
+            assertSpeed(helper, fromSill, expected, "eaten off the sill, cooled=" + cooled);
+            helper.assertTrue(fromSill.getFoodData().getFoodLevel() == 13, "Should fill 3 hunger");
+            helper.assertTrue(sill.slicesLeft() == 3, "Should have eaten one slice");
+
+            Player fromHand = player(helper, sill.takeSlice());
+            fromHand.getMainHandItem().finishUsingItem(helper.getLevel(), fromHand);
+            assertSpeed(helper, fromHand, expected, "eaten from the hand, cooled=" + cooled);
+            sill.takeSlice();
+            sill.takeSlice();
+            helper.assertTrue(sill.isEmpty(), "Pie should be gone after four slices");
+        }
+        helper.succeed();
+    }
+
+    private static void dropsWhatIsOnIt(GameTestHelper helper) {
+        WindowsillBlockEntity sill = placeSill(helper, SILL);
+        putPie(helper, sill, 0);
+        helper.destroyBlock(SILL);
+        helper.assertItemEntityCountIs(fd("apple_pie"), SILL, 2, 1);
+
+        sill = placeSill(helper, SILL);
+        putPie(helper, sill, 0);
+        sill.takeSlice();
+        helper.destroyBlock(SILL);
+        helper.assertItemEntityCountIs(fd("apple_pie_slice"), SILL, 2, 3);
+        helper.succeed();
+    }
+
+    // ---- Foxes ----
+
+    private static void foxSwapsSliceForGift(GameTestHelper helper) {
+        foxStealsFrom(helper, SILL, fox -> {
+        }, gift -> helper.assertTrue(!gift.isEmpty(), "Should leave a gift"));
+    }
+
+    private static void foxReachesHigherSill(GameTestHelper helper) {
+        foxStealsFrom(helper, SILL.above(), fox -> {
+        }, gift -> helper.assertTrue(!gift.isEmpty(), "Should leave a gift"));
+    }
+
+    private static void foxLeavesWhatItCarried(GameTestHelper helper) {
+        foxStealsFrom(helper, SILL, fox -> fox.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.AMETHYST_SHARD)),
+                gift -> helper.assertTrue(gift.is(Items.AMETHYST_SHARD), "Should trade its shard, left " + gift));
+    }
+
+    private static void foxDropsWhatItWasDoing(GameTestHelper helper) {
+        WindowsillBlockEntity sill = placeSill(helper, SILL);
+        putPie(helper, sill, 0);
+        Fox fox = spawnFox(helper);
+        helper.runAfterDelay(5, () -> {
+            BlockPos corner = helper.absolutePos(new BlockPos(11, 2, 11));
+            helper.assertTrue(fox.getNavigation().moveTo(corner.getX(), corner.getY(), corner.getZ(), 1.0), "Should be able to walk to the corner");
+            StealPieGoal goal = StealPieGoal.of(fox);
+            helper.assertTrue(goal.tempt(sill), "Should be tempted");
+            goal.start();
+            goal.tick();
+            helper.assertTrue(fox.getNavigation().getPath().getTarget().closerThan(sill.getBlockPos(), 3), "Should walk to the pie, not to the corner");
+            helper.succeed();
+        });
+    }
+
+    private static void foxCannotReachThroughGlass(GameTestHelper helper) {
+        WindowsillBlockEntity sill = placeSill(helper, SILL);
+        for (Direction direction : Direction.values()) {
+            BlockPos side = SILL.relative(direction);
+            helper.setBlock(side, Blocks.GLASS);
+        }
+        putPie(helper, sill, 190);
+        spawnFox(helper);
+        helper.runAfterDelay(500, () -> {
+            helper.assertTrue(sill.slicesLeft() == 4, "Pie behind glass should be safe");
+            helper.succeed();
+        });
+    }
+
+    private static void foxInCaveBelowIsNotTempted(GameTestHelper helper) {
+        // Directly on the ground, with the one block high gap under the yard within a fox's reach.
+        WindowsillBlockEntity sill = placeSill(helper, SILL.below());
+        putPie(helper, sill, 190);
+        Fox fox = helper.spawn(EntityType.FOX, new BlockPos(6, 0, 5));
+        helper.onEachTick(() -> helper.assertTrue(!StealPieGoal.of(fox).isAfter(sill.getBlockPos()), "Should not be after a pie it cannot reach"));
+        helper.runAfterDelay(300, helper::succeed);
+    }
+
+    private static void tameDogGuardsPie(GameTestHelper helper) {
+        WindowsillBlockEntity sill = placeSill(helper, SILL);
+        Wolf dog = helper.spawn(EntityType.WOLF, new BlockPos(9, 2, 4));
+        dog.setTame(true);
+        dog.setOrderedToSit(true);
+        putPie(helper, sill, 190);
+        spawnFox(helper);
+        helper.runAfterDelay(500, () -> {
+            helper.assertTrue(sill.slicesLeft() == 4, "Dog should keep foxes away");
+            helper.succeed();
+        });
+    }
+
+    private static void standingPlayerGuardsPie(GameTestHelper helper) {
+        WindowsillBlockEntity sill = placeSill(helper, SILL);
+        Player player = playerInYard(helper, false);
+        putPie(helper, sill, 190);
+        spawnFox(helper);
+        helper.runAfterDelay(500, () -> {
+            player.discard();
+            helper.assertTrue(sill.slicesLeft() == 4, "Player should scare foxes off");
+            helper.succeed();
+        });
+    }
+
+    /** Usually it would be running already, but not when it is cornered. */
+    private static void scaredFoxIsNotTempted(GameTestHelper helper) {
+        WindowsillBlockEntity sill = placeSill(helper, SILL);
+        putPie(helper, sill, 0);
+        StealPieGoal goal = StealPieGoal.of(spawnFox(helper));
+        Player player = playerInYard(helper, false);
+        helper.runAfterDelay(5, () -> {
+            helper.assertFalse(goal.tempt(sill), "Should be scared of a standing player");
+            player.setShiftKeyDown(true);
+            helper.assertTrue(goal.tempt(sill) && goal.canUse(), "Should not mind a sneaking player");
+            player.setShiftKeyDown(false);
+            helper.assertFalse(goal.canContinueToUse() || goal.canUse(), "Should give up when the player stands up");
+            player.discard();
+            helper.succeed();
+        });
+    }
+
+    private static void crouchingPlayerCanWatch(GameTestHelper helper) {
+        Player player = playerInYard(helper, true);
+        foxStealsFrom(helper, SILL, fox -> {
+        }, gift -> player.discard());
+    }
+
+    private static void cooledPieDoesNotSmell(GameTestHelper helper) {
+        WindowsillBlockEntity sill = placeSill(helper, SILL);
+        putPie(helper, sill, COOLING_TICKS - 1);
+        spawnFox(helper);
+        helper.runAfterDelay(400, () -> {
+            helper.assertTrue(sill.isCooled() && sill.slicesLeft() == 4, "Foxes should ignore a cooled pie");
+            helper.succeed();
+        });
+    }
+
+    private static void respectsMobGriefing(GameTestHelper helper) {
+        GameRules.BooleanValue rule = helper.getLevel().getGameRules().getRule(GameRules.RULE_MOBGRIEFING);
+        rule.set(false, helper.getLevel().getServer());
+        WindowsillBlockEntity sill = placeSill(helper, SILL);
+        putPie(helper, sill, 190);
+        spawnFox(helper);
+        helper.runAfterDelay(400, () -> {
+            rule.set(true, helper.getLevel().getServer());
+            helper.assertTrue(sill.slicesLeft() == 4, "Foxes should respect mobGriefing");
+            helper.succeed();
+        });
+    }
+
+    // ---- Woods ----
+
+    private static void everyWoodWorks(GameTestHelper helper) {
+        helper.assertTrue(WindowsillDelight.windowsills().size() == 11, "Should have a windowsill for all 11 woods");
+        placeSill(helper, SILL);
+        WindowsillDelight.windowsills().forEach((wood, block) -> {
+            helper.setBlock(SILL, block.get().defaultBlockState().setValue(WindowsillBlock.FACING, Direction.SOUTH));
+            WindowsillBlockEntity sill = (WindowsillBlockEntity) helper.getBlockEntity(SILL);
+            click(helper, player(helper, new ItemStack(fd("apple_pie"))));
+            helper.assertTrue(sill.isSteaming(), wood + " should hold a pie");
+            helper.assertTrue(helper.getBlockState(SILL).is(BlockTags.MINEABLE_WITH_AXE), wood + " should be mined with an axe");
+            sill.takeBackPie();
+
+            // GameTestHelper#destroyBlock would not drop the block itself.
+            helper.getLevel().destroyBlock(helper.absolutePos(SILL), true);
+            ItemStack drop = onlyDrop(helper);
+            helper.assertTrue(drop.is(block.get().asItem()) && drop.getCount() == 1, wood + " should drop itself, dropped " + drop);
+            helper.killAllEntitiesOfClass(ItemEntity.class);
+
+            ItemStack slab = new ItemStack(vanilla(wood + "_slab"));
+            TransientCraftingContainer grid = new TransientCraftingContainer(new CraftingMenu(0, new Inventory(player(helper, ItemStack.EMPTY))), 3, 3,
+                    NonNullList.of(ItemStack.EMPTY, slab, slab, slab, ItemStack.EMPTY, new ItemStack(vanilla(wood + "_trapdoor")), ItemStack.EMPTY,
+                            ItemStack.EMPTY, ItemStack.EMPTY, ItemStack.EMPTY));
+            ItemStack result = helper.getLevel().getRecipeManager().getRecipeFor(RecipeType.CRAFTING, grid, helper.getLevel())
+                    .map(recipe -> recipe.assemble(grid, helper.getLevel().registryAccess())).orElse(ItemStack.EMPTY);
+            helper.assertTrue(result.is(block.get().asItem()) && result.getCount() == 2, wood + " recipe gave " + result);
+        });
+        helper.succeed();
+    }
+
+    // ---- Data ----
+
+    private static void everyGiftRollGivesSomething(GameTestHelper helper) {
+        Fox fox = spawnFox(helper);
+        LootParams params = new LootParams.Builder(helper.getLevel())
+                .withParameter(LootContextParams.ORIGIN, fox.position())
+                .withParameter(LootContextParams.THIS_ENTITY, fox)
+                .create(LootContextParamSets.GIFT);
+        for (int i = 0; i < 200; i++) {
+            List<ItemStack> gifts = helper.getLevel().getServer().getLootData().getLootTable(WindowsillDelight.FOX_GIFT).getRandomItems(params);
+            helper.assertTrue(gifts.size() == 1 && !gifts.get(0).isEmpty(), "Every roll should give one gift");
+        }
+        helper.succeed();
+    }
+
+    // ---- Helpers ----
+
+    private static void foxStealsFrom(GameTestHelper helper, BlockPos pos, Consumer<Fox> setup, Consumer<ItemStack> checkGift) {
+        WindowsillBlockEntity sill = placeSill(helper, pos);
+        putPie(helper, sill, 190);
+        Fox fox = spawnFox(helper);
+        setup.accept(fox);
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(sill.slicesLeft() == 3, "No slice was stolen"))
+                .thenExecute(() -> {
+                    helper.assertTrue(fox.getItemBySlot(EquipmentSlot.MAINHAND).is(fd("apple_pie_slice")), "Fox should hold the slice");
+                    checkGift.accept(sill.gifts().get(0));
+                })
+                .thenWaitUntil(() -> helper.assertTrue(fox.distanceToSqr(Vec3.atCenterOf(helper.absolutePos(pos))) > 16, "Fox should run off"))
+                .thenExecute(() -> {
+                    helper.assertTrue(fox.getItemBySlot(EquipmentSlot.MAINHAND).is(fd("apple_pie_slice")), "Fox should not have eaten yet");
+                    Player player = player(helper, ItemStack.EMPTY);
+                    helper.getBlockState(pos).use(helper.getLevel(), player, InteractionHand.MAIN_HAND, hit(helper, pos));
+                    helper.assertTrue(!sill.hasGifts() && !player.getInventory().isEmpty(), "Player should collect the gift");
+                    helper.assertTrue(sill.slicesLeft() == 3, "Collecting should not touch the pie");
+                })
+                .thenSucceed();
+    }
+
+    private static WindowsillBlockEntity placeSill(GameTestHelper helper, BlockPos pos) {
+        // A house wall behind the sill, with a window in it.
+        for (int x = 3; x <= 9; x++) {
+            for (int y = 2; y <= 5; y++) {
+                helper.setBlock(new BlockPos(x, y, 1), Blocks.OAK_PLANKS);
+            }
+        }
+        helper.setBlock(pos.north(), Blocks.GLASS);
+        helper.setBlock(pos, WindowsillDelight.windowsills().get("oak").get().defaultBlockState().setValue(WindowsillBlock.FACING, Direction.SOUTH));
+        return (WindowsillBlockEntity) helper.getBlockEntity(pos);
+    }
+
+    /** Puts down an apple pie that has been cooling for a while, by way of save data. */
+    private static void putPie(GameTestHelper helper, WindowsillBlockEntity sill, int coolingTicks) {
+        sill.setPie(new ItemStack(fd("apple_pie")));
+        CompoundTag tag = sill.saveWithoutMetadata();
+        tag.putInt("CoolingTicks", coolingTicks);
+        sill.load(tag);
+    }
+
+    private static Fox spawnFox(GameTestHelper helper) {
+        Fox fox = helper.spawn(EntityType.FOX, new BlockPos(6, 2, 9));
+        fox.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+        return fox;
+    }
+
+    private static Player player(GameTestHelper helper, ItemStack held) {
+        // GameTestHelper#makeMockPlayer is always in creative mode.
+        Player player = new Player(helper.getLevel(), BlockPos.ZERO, 0.0F, new GameProfile(UUID.randomUUID(), "test-mock-player")) {
+            @Override
+            public boolean isSpectator() {
+                return false;
+            }
+
+            @Override
+            public boolean isCreative() {
+                return false;
+            }
+        };
+        player.setPos(Vec3.atBottomCenterOf(helper.absolutePos(SILL.south(2).below())));
+        player.setItemInHand(InteractionHand.MAIN_HAND, held);
+        return player;
+    }
+
+    private static Player playerInYard(GameTestHelper helper, boolean crouching) {
+        Player player = player(helper, ItemStack.EMPTY);
+        player.setPos(Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(9, 2, 3))));
+        player.setShiftKeyDown(crouching);
+        helper.getLevel().addFreshEntity(player);
+        return player;
+    }
+
+    /** Right-clicks the sill the way the game does. */
+    private static void click(GameTestHelper helper, Player player) {
+        if (!player.isSecondaryUseActive() || player.getMainHandItem().isEmpty()) {
+            helper.getBlockState(SILL).use(helper.getLevel(), player, InteractionHand.MAIN_HAND, hit(helper, SILL));
+        }
+    }
+
+    private static BlockHitResult hit(GameTestHelper helper, BlockPos pos) {
+        BlockPos absolute = helper.absolutePos(pos);
+        return new BlockHitResult(Vec3.atCenterOf(absolute), Direction.UP, absolute, false);
+    }
+
+    private static ItemStack onlyDrop(GameTestHelper helper) {
+        List<ItemEntity> drops = helper.getEntities(EntityType.ITEM, SILL, 3);
+        helper.assertTrue(drops.size() == 1, "Expected one dropped item, found " + drops.size());
+        return drops.get(0).getItem();
+    }
+
+    private static void assertSpeed(GameTestHelper helper, Player player, int ticks, String when) {
+        helper.assertTrue(player.hasEffect(MobEffects.MOVEMENT_SPEED), "Should have speed when " + when);
+        int actual = player.getEffect(MobEffects.MOVEMENT_SPEED).getDuration();
+        helper.assertTrue(actual == ticks, "Speed should last " + ticks + " ticks when " + when + ", was " + actual);
+    }
+
+    private static Item vanilla(String name) {
+        return BuiltInRegistries.ITEM.get(new ResourceLocation(name));
+    }
+
+    private static Item fd(String name) {
+        return BuiltInRegistries.ITEM.get(new ResourceLocation("farmersdelight", name));
+    }
+}

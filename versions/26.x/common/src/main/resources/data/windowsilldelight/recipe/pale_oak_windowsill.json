@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "group": "windowsill",
+  "pattern": [
+    "SSS",
+    " T "
+  ],
+  "key": {
+    "S": "minecraft:pale_oak_slab",
+    "T": "minecraft:pale_oak_trapdoor"
+  },
+  "result": {
+    "id": "windowsilldelight:pale_oak_windowsill",
+    "count": 2
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "group": "windowsill",
+  "pattern": [
+    "SSS",
+    " T "
+  ],
+  "key": {
+    "S": "minecraft:poplar_slab",
+    "T": "minecraft:poplar_trapdoor"
+  },
+  "result": {
+    "id": "windowsilldelight:poplar_windowsill",
+    "count": 2
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "group": "windowsill",
+  "pattern": [
+    "SSS",
+    " T "
+  ],
+  "key": {
+    "S": {
+      "item": "minecraft:bamboo_slab"
+    },
+    "T": {
+      "item": "minecraft:bamboo_trapdoor"
+    }
+  },
+  "result": {
+    "item": "windowsilldelight:bamboo_windowsill",
+    "count": 2
+  }
+}

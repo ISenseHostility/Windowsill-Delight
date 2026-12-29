@@ -1,0 +1,92 @@
+# Builds and tests the mod for every version, and then uploads the jars to CurseForge.
+#
+# Needs two things in the settings of the repository, under "Secrets and variables" > "Actions":
+#   - the secret CURSEFORGE_TOKEN, made at https://www.curseforge.com/account/api-tokens
+#   - the variable CURSEFORGE_PROJECT_ID, the number in the About Project box of the CurseForge page
+name: Publish to CurseForge
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_type:
+        description: Release type
+        type: choice
+        options: [release, beta, alpha]
+        default: release
+      targets:
+        description: 'What to publish: all, or a list like 26.4.1-fabric,1.21.1-neoforge'
+        type: string
+        default: all
+      dry_run:
+        description: Only build and check, without uploading anything
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+
+jobs:
+  targets:
+    name: Choose targets
+    runs-on: ubuntu-latest
+    outputs:
+      targets: ${{ steps.choose.outputs.targets }}
+    steps:
+      - uses: actions/checkout@v6
+      - id: choose
+        env:
+          TARGETS: ${{ inputs.targets }}
+        run: |
+          chosen="$(python3 .github/scripts/curseforge.py targets "$TARGETS")"
+          echo "targets=$chosen" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: targets
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      matrix:
+        target: ${{ fromJSON(needs.targets.outputs.targets) }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          # Gradle runs on the last one. The others are for older versions of Minecraft.
+          java-version: |
+            17
+            21
+            25
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Build
+        run: sh ./gradlew ":${{ matrix.target }}:build"
+      - name: Run the in-game tests
+        run: sh ./gradlew ":${{ matrix.target }}:runGameTestServer"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ${{ matrix.target }}
+          path: versions/**/build/libs/*.jar
+          if-no-files-found: error
+
+  publish:
+    name: ${{ inputs.dry_run && 'Dry run' || 'Upload' }}
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with:
+          path: jars
+      - name: Collect the jars
+        run: mkdir upload && find jars -name '*.jar' -exec mv {} upload/ \;
+      - name: Upload to CurseForge
+        env:
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+          CURSEFORGE_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}
+          RELEASE_TYPE: ${{ inputs.release_type }}
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: python3 .github/scripts/curseforge.py upload upload --type "$RELEASE_TYPE" $DRY_RUN

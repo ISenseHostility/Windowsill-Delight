@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "windowsilldelight:block/poplar_windowsill"
+    },
+    "facing=east": {
+      "model": "windowsilldelight:block/poplar_windowsill",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "windowsilldelight:block/poplar_windowsill",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "windowsilldelight:block/poplar_windowsill",
+      "y": 270
+    }
+  }
+}

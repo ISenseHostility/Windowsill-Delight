@@ -1,0 +1,217 @@
+package isensehostility.windowsilldelight;
+
+import isensehostility.windowsilldelight.mixin.FoxAccessor;
+import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.Set;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.particles.ItemParticleOption;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.entity.EntitySelector;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.ai.targeting.TargetingConditions;
+import net.minecraft.world.entity.ai.util.DefaultRandomPos;
+import net.minecraft.world.entity.animal.Fox;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Sneaks up to a windowsill, swaps a slice of pie for a gift, and runs off with it.
+ * <p>
+ * Foxes never look for pies themselves. A steaming pie calls {@link #tempt}, so foxes cost nothing extra while there is none.
+ */
+public class StealPieGoal extends Goal {
+    private static final double SNEAK_SPEED = 1.0;
+    private static final double RUN_SPEED = 1.5;
+    private static final double SNEAK_DISTANCE = 6.0;
+    private static final int GIVE_UP_AFTER = 600;
+    /** The same distance at which foxes start to run from players. */
+    private static final double PLAYER_FEAR_RADIUS = 16.0;
+
+    private final Fox fox;
+    private final TargetingConditions scaryPlayers;
+    @Nullable
+    private BlockPos target;
+    private int ticks;
+    private boolean gotSlice;
+
+    public StealPieGoal(Fox fox) {
+        this.fox = fox;
+        scaryPlayers = TargetingConditions.forNonCombat().range(PLAYER_FEAR_RADIUS).selector(player -> !player.isDiscrete()
+                && EntitySelector.NO_CREATIVE_OR_SPECTATOR.test(player) && !((FoxAccessor) fox).windowsilldelight$trusts(player.getUUID()));
+        setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK, Flag.JUMP));
+    }
+
+    @Nullable
+    public static StealPieGoal of(Fox fox) {
+        return ((PieThief) fox).windowsilldelight$stealPieGoal();
+    }
+
+    /** Points this fox at a pie. Returns false if it is not interested or cannot get there. */
+    public boolean tempt(WindowsillBlockEntity sill) {
+        if (target != null || WindowsillBlockEntity.isCarryingFood(fox) || fox.isPassenger() || fox.isLeashed() || isScared()
+                || !WindowsillDelight.platform().canGrief(fox)) {
+            return false;
+        }
+        Path path = findPath(sill.getBlockPos(), sill.getBlockState().getValue(WindowsillBlock.FACING));
+        if (path == null || !path.canReach()) {
+            return false;
+        }
+        target = sill.getBlockPos();
+        return true;
+    }
+
+    public boolean isAfter(BlockPos pos) {
+        return pos.equals(target);
+    }
+
+    @Override
+    public boolean canUse() {
+        if (target != null && (!isWorthStealingFrom(sillWithPie()) || isScared())) {
+            target = null;
+        }
+        return target != null;
+    }
+
+    @Override
+    public boolean canContinueToUse() {
+        return gotSlice ? !fox.getNavigation().isDone() : ticks < GIVE_UP_AFTER && isWorthStealingFrom(sillWithPie()) && !isScared();
+    }
+
+    @Override
+    public void start() {
+        ticks = 0;
+        gotSlice = false;
+        ((FoxAccessor) fox).windowsilldelight$clearStates();
+        // Whatever it was doing may have left it with somewhere else to be.
+        fox.getNavigation().stop();
+        fox.playSound(SoundEvents.FOX_SNIFF, 1.0F, 1.0F);
+    }
+
+    @Override
+    public void stop() {
+        target = null;
+        fox.setIsCrouching(false);
+        fox.getNavigation().stop();
+    }
+
+    @Override
+    public boolean requiresUpdateEveryTick() {
+        return true;
+    }
+
+    @Override
+    public void tick() {
+        ticks++;
+        WindowsillBlockEntity sill = sillWithPie();
+        if (gotSlice || sill == null) {
+            return;
+        }
+        Vec3 pie = target.getCenter();
+        fox.getLookControl().setLookAt(pie);
+        // Foxes stand up again every tick unless they are hunting, so keep reminding this one.
+        fox.setIsCrouching(fox.distanceToSqr(pie) < SNEAK_DISTANCE * SNEAK_DISTANCE);
+
+        if (canReach(pie)) {
+            steal(sill, pie);
+        } else if (fox.getNavigation().isDone()) {
+            Path path = findPath(target, sill.getBlockState().getValue(WindowsillBlock.FACING));
+            if (path == null || !path.canReach() || !fox.getNavigation().moveTo(path, SNEAK_SPEED)) {
+                // Give up, or the next tick would only try the same thing again.
+                ticks = GIVE_UP_AFTER;
+            }
+        }
+    }
+
+    private void steal(WindowsillBlockEntity sill, Vec3 pie) {
+        ServerLevel level = (ServerLevel) fox.level();
+        sill.tradeWithFox(level, fox);
+        gotSlice = true;
+
+        level.sendParticles(new ItemParticleOption(ParticleTypes.ITEM, fox.getItemBySlot(EquipmentSlot.MAINHAND)),
+                pie.x, pie.y - 0.2, pie.z, 8, 0.15, 0.05, 0.15, 0.03);
+        fox.playSound(SoundEvents.FOX_EAT, 1.0F, 1.0F);
+        fox.setIsCrouching(false);
+
+        runAwayFrom(pie);
+    }
+
+    private void runAwayFrom(Vec3 pie) {
+        fox.getNavigation().stop();
+        // Each try picks one random spot, which may well be unreachable.
+        for (int i = 0; i < 10; i++) {
+            Vec3 away = DefaultRandomPos.getPosAway(fox, 16, 7, pie);
+            if (away != null && fox.getNavigation().moveTo(away.x, away.y, away.z, RUN_SPEED)) {
+                return;
+            }
+        }
+    }
+
+    /**
+     * Whether there is a player nearby that foxes run from. Usually they are already running then, but not when they are
+     * cornered, or in a peaceful world.
+     */
+    private boolean isScared() {
+        AABB range = fox.getBoundingBox().inflate(PLAYER_FEAR_RADIUS, 3.0, PLAYER_FEAR_RADIUS);
+        return fox.level().getNearestEntity(Player.class, scaryPlayers, fox, fox.getX(), fox.getY(), fox.getZ(), range) != null;
+    }
+
+    private static boolean isWorthStealingFrom(@Nullable WindowsillBlockEntity sill) {
+        return sill != null && !sill.isGuardedByDog();
+    }
+
+    /** The windowsill this fox is after, if there still is a steaming pie on it. */
+    @Nullable
+    private WindowsillBlockEntity sillWithPie() {
+        if (target != null && fox.level().isLoaded(target) && fox.level().getBlockEntity(target) instanceof WindowsillBlockEntity sill
+                && sill.isSteaming()) {
+            return sill;
+        }
+        return null;
+    }
+
+    /** Close enough to stretch for it, with nothing but air in between. */
+    private boolean canReach(Vec3 pie) {
+        double dx = fox.getX() - pie.x;
+        double dz = fox.getZ() - pie.z;
+        double height = target.getY() - fox.getY();
+        if (dx * dx + dz * dz > 1.7 * 1.7 || height > 2.2 || height < -1.0) {
+            return false;
+        }
+        BlockHitResult hit = fox.level().clip(new ClipContext(fox.getEyePosition(), pie, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, fox));
+        return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(target);
+    }
+
+    /** Looks for a way to stand under or in front of the windowsill, up to two blocks below it. */
+    @Nullable
+    private Path findPath(BlockPos sill, Direction facing) {
+        BlockPos front = sill.relative(facing);
+        Set<BlockPos> spots = new HashSet<>();
+        addSpotsBelow(spots, sill.below(), 2);
+        addSpotsBelow(spots, front, 3);
+        addSpotsBelow(spots, front.relative(facing.getClockWise()), 3);
+        addSpotsBelow(spots, front.relative(facing.getCounterClockWise()), 3);
+        return fox.getNavigation().createPath(spots, 0);
+    }
+
+    /** Stops at the ground, so that a pie does not tempt foxes in a cave underneath. */
+    private void addSpotsBelow(Set<BlockPos> spots, BlockPos top, int count) {
+        for (int i = 0; i < count; i++) {
+            BlockPos spot = top.below(i);
+            spots.add(spot);
+            if (!fox.level().getBlockState(spot).getCollisionShape(fox.level(), spot).isEmpty()) {
+                return;
+            }
+        }
+    }
+}

@@ -1,0 +1,70 @@
+// Minecraft 26 and up is not obfuscated, so mods for it do not need to be remapped.
+def remap = project.hasProperty('parchment_version')
+
+if (remap) {
+    repositories {
+        exclusiveContent {
+            forRepository {
+                maven { url = 'https://maven.parchmentmc.org' }
+            }
+            filter { includeGroup 'org.parchmentmc.data' }
+        }
+    }
+}
+
+sourceSets {
+    main.java.srcDir rootProject.file('shared/src/fabric/java')
+    // Here the tests are a small mod of their own, with its own fabric.mod.json.
+    gametest {
+        compileClasspath += main.compileClasspath
+        runtimeClasspath += main.runtimeClasspath
+    }
+}
+
+loom {
+    mods {
+        "${mod_id}" {
+            sourceSet sourceSets.main
+        }
+        "${mod_id}_gametest" {
+            sourceSet sourceSets.gametest
+        }
+    }
+    runs {
+        gameTestServer {
+            server()
+            name = 'Game test server'
+            source sourceSets.gametest
+            vmArg '-Dfabric-api.gametest'
+            vmArg "-Dfabric-api.gametest.filter=$mod_id:*"
+            runDir = 'run/gametest'
+        }
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    if (remap) {
+        mappings loom.layered {
+            officialMojangMappings()
+            parchment "org.parchmentmc.data:parchment-${minecraft_version}:${parchment_version}@zip"
+        }
+    }
+    def mod = remap ? 'modImplementation' : 'implementation'
+    add mod, "net.fabricmc:fabric-loader:${loader_version}"
+    add mod, "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+    add mod, farmersdelight_dependency
+}
+
+// Loom leaves out the libraries inside of the Farmer's Delight jar, but it does not start without them.
+def farmersDelight = configurations.detachedConfiguration(dependencies.create(farmersdelight_dependency))
+def unpackLibraries = tasks.register('unpackFarmersDelightLibraries', Sync) {
+    from { zipTree(farmersDelight.singleFile).matching { include 'META-INF/jars/*.jar' }.files }
+    into layout.buildDirectory.dir('farmersdelight-libraries')
+}
+loom.runs.configureEach {
+    vmArg "-Dfabric.addMods=${layout.buildDirectory.dir('farmersdelight-libraries').get().asFile}"
+}
+tasks.withType(JavaExec).configureEach {
+    dependsOn unpackLibraries
+}

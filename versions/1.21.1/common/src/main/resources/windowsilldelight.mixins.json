@@ -1,0 +1,14 @@
+{
+  "required": true,
+  "minVersion": "0.8.5",
+  "package": "isensehostility.windowsilldelight.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "FoxAccessor",
+    "FoxMixin",
+    "LivingEntityMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

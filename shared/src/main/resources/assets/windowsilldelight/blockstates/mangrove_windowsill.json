@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "windowsilldelight:block/mangrove_windowsill"
+    },
+    "facing=east": {
+      "model": "windowsilldelight:block/mangrove_windowsill",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "windowsilldelight:block/mangrove_windowsill",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "windowsilldelight:block/mangrove_windowsill",
+      "y": 270
+    }
+  }
+}

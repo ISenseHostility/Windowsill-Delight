@@ -1,0 +1,72 @@
+// What all targets have in common. Applied by the build script of each one.
+apply plugin: 'java-library'
+
+version = mod_version
+group = 'isensehostility'
+
+base {
+    archivesName = "WindowsillDelight-${loader}-${minecraft_version}"
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(java_version as int)
+
+repositories {
+    exclusiveContent {
+        forRepository {
+            maven { url = 'https://api.modrinth.com/maven' }
+        }
+        filter { includeGroup 'maven.modrinth' }
+    }
+    exclusiveContent {
+        forRepository {
+            maven { url = 'https://www.cursemaven.com' }
+        }
+        filter { includeGroup 'curse.maven' }
+    }
+}
+
+// The game code is in the common folder of the Minecraft line, and the rest in the folder of the loader next to it.
+def sources = ['common', loader].collect { rootProject.file("versions/$line/$it/src") }
+def variants = project.hasProperty('variants') ? variants.split(',').toList() : []
+
+sourceSets {
+    main {
+        java.srcDirs = [rootProject.file('shared/src/main/java')]
+        resources.srcDirs = [rootProject.file('shared/src/main/resources')]
+        sources.each { folder ->
+            (['main'] + variants).each { variant ->
+                java.srcDir "$folder/$variant/java"
+                resources.srcDir "$folder/$variant/resources"
+            }
+        }
+    }
+    // In-game tests live in their own source set so they never end up in a released jar.
+    gametest {
+        java.srcDirs = sources.collect { "$it/gametest/java" }
+        resources.srcDirs = sources.collect { "$it/gametest/resources" }
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+// Fills in the ${...} placeholders in the files that describe the mod to its loader.
+tasks.named('processResources', ProcessResources) {
+    def values = [
+            'mod_id', 'mod_name', 'mod_version', 'mod_author', 'mod_license', 'mod_description', 'mod_homepage', 'mod_sources',
+            'minecraft_version', 'minecraft_version_range', 'loader_version_range', 'farmersdelight_version_range', 'java_version',
+    ].collectEntries { [it, project.property(it)] }
+    inputs.properties values
+    filesMatching(['META-INF/mods.toml', 'META-INF/neoforge.mods.toml', 'fabric.mod.json']) {
+        expand values
+    }
+}
+
+tasks.named('jar', Jar) {
+    from(rootProject.file('LICENSE')) {
+        rename { "${it}_${mod_id}" }
+    }
+}

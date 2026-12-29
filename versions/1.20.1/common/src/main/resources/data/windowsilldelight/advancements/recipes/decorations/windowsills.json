@@ -1,0 +1,35 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_pie": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "tag": "windowsilldelight:pies"
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "has_pie"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "windowsilldelight:oak_windowsill",
+      "windowsilldelight:spruce_windowsill",
+      "windowsilldelight:birch_windowsill",
+      "windowsilldelight:jungle_windowsill",
+      "windowsilldelight:acacia_windowsill",
+      "windowsilldelight:dark_oak_windowsill",
+      "windowsilldelight:mangrove_windowsill",
+      "windowsilldelight:cherry_windowsill",
+      "windowsilldelight:bamboo_windowsill",
+      "windowsilldelight:crimson_windowsill",
+      "windowsilldelight:warped_windowsill"
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "windowsilldelight_gametest",
+  "version": "1.0.0",
+  "name": "Windowsill Delight game tests",
+  "license": "MIT",
+  "entrypoints": {
+    "main": [
+      "isensehostility.windowsilldelight.gametest.FabricTests"
+    ]
+  }
+}

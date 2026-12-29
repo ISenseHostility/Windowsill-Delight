@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "group": "windowsill",
+  "pattern": [
+    "SSS",
+    " T "
+  ],
+  "key": {
+    "S": {
+      "item": "minecraft:warped_slab"
+    },
+    "T": {
+      "item": "minecraft:warped_trapdoor"
+    }
+  },
+  "result": {
+    "id": "windowsilldelight:warped_windowsill",
+    "count": 2
+  }
+}

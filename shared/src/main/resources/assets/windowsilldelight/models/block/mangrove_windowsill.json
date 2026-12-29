@@ -1,0 +1,6 @@
+{
+  "parent": "windowsilldelight:block/template_windowsill",
+  "textures": {
+    "wood": "minecraft:block/mangrove_planks"
+  }
+}

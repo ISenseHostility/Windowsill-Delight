@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "minVersion": "0.8.5",
+  "refmap": "windowsilldelight.refmap.json",
+  "package": "isensehostility.windowsilldelight.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "FoxAccessor",
+    "FoxMixin",
+    "LivingEntityMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
