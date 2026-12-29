@@ -1,8 +1,11 @@
 package isensehostility.windowsilldelight;
 
 import isensehostility.windowsilldelight.mixin.FoxAccessor;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -34,6 +37,8 @@ public class StealPieGoal extends Goal {
     private static final double SNEAK_SPEED = 1.0;
     private static final double RUN_SPEED = 1.5;
     private static final double SNEAK_DISTANCE = 6.0;
+    private static final double REACH = 1.7;
+    private static final double LONGEST_REACH = 2.5;
     private static final int GIVE_UP_AFTER = 600;
     /** The same distance at which foxes start to run from players. */
     private static final double PLAYER_FEAR_RADIUS = 16.0;
@@ -122,7 +127,8 @@ public class StealPieGoal extends Goal {
         // Foxes stand up again every tick unless they are hunting, so keep reminding this one.
         fox.setIsCrouching(fox.distanceToSqr(pie) < SNEAK_DISTANCE * SNEAK_DISTANCE);
 
-        if (canReach(pie)) {
+        // Walking ends anywhere in or next to the block it was going to, so after that it may have to stretch some more.
+        if (canReach(pie, fox.getNavigation().isDone() ? LONGEST_REACH : REACH)) {
             steal(sill, pie);
         } else if (fox.getNavigation().isDone()) {
             Path path = findPath(target, sill.getBlockState().getValue(WindowsillBlock.FACING));
@@ -148,10 +154,17 @@ public class StealPieGoal extends Goal {
 
     private void runAwayFrom(Vec3 pie) {
         fox.getNavigation().stop();
-        // Each try picks one random spot, which may well be unreachable.
+        // Each try picks one random spot, which may well be close by or unreachable.
+        List<Vec3> spots = new ArrayList<>();
         for (int i = 0; i < 10; i++) {
-            Vec3 away = DefaultRandomPos.getPosAway(fox, 16, 7, pie);
-            if (away != null && fox.getNavigation().moveTo(away.x, away.y, away.z, RUN_SPEED)) {
+            Vec3 spot = DefaultRandomPos.getPosAway(fox, 16, 7, pie);
+            if (spot != null) {
+                spots.add(spot);
+            }
+        }
+        spots.sort(Comparator.comparingDouble((Vec3 spot) -> spot.distanceToSqr(pie)).reversed());
+        for (Vec3 spot : spots) {
+            if (fox.getNavigation().moveTo(spot.x, spot.y, spot.z, RUN_SPEED)) {
                 return;
             }
         }
@@ -181,11 +194,11 @@ public class StealPieGoal extends Goal {
     }
 
     /** Close enough to stretch for it, with nothing but air in between. */
-    private boolean canReach(Vec3 pie) {
+    private boolean canReach(Vec3 pie, double reach) {
         double dx = fox.getX() - pie.x;
         double dz = fox.getZ() - pie.z;
         double height = target.getY() - fox.getY();
-        if (dx * dx + dz * dz > 1.7 * 1.7 || height > 2.2 || height < -1.0) {
+        if (dx * dx + dz * dz > reach * reach || height > 2.2 || height < -1.0) {
             return false;
         }
         BlockHitResult hit = fox.level().clip(new ClipContext(fox.getEyePosition(), pie, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, fox));

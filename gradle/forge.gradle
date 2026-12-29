@@ -18,6 +18,7 @@ legacyForge {
         }
         gameTestServer {
             type = 'gameTestServer'
+            gameDirectory = file('run/gametest')
         }
         configureEach {
             systemProperty 'forge.enabledGameTestNamespaces', mod_id
@@ -50,4 +51,18 @@ dependencies {
 
 tasks.named('jar', Jar) {
     manifest.attributes 'MixinConfigs': "${mod_id}.mixins.json"
+}
+
+// The test server of Forge makes a normal world, with caves and water that get into the tests. The other loaders use a flat one.
+def makeFlatTestWorld = tasks.register('makeFlatTestWorld') {
+    def folder = file('run/gametest')
+    doLast {
+        new File(folder, 'world').deleteDir()
+        folder.mkdirs()
+        new File(folder, 'server.properties').text = 'level-type=minecraft\\:flat\nlevel-seed=0\ngenerate-structures=false\n'
+    }
+}
+
+tasks.named('runGameTestServer') {
+    dependsOn makeFlatTestWorld
 }

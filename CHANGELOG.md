@@ -11,6 +11,7 @@
 **Foxes**
 
 - A cornered fox no longer steals a pie while you are standing next to it, and foxes are now careful in peaceful worlds too. Sneak, or watch through the window, and they still come.
+- Foxes no longer give up when they stop just out of reach of the pie, and they run farther off with their slice.
 
 **Behind the scenes**
 

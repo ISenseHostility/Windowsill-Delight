@@ -57,6 +57,7 @@ public class WindowsillTests {
         add(tests, "defaultBatch", "foxSwapsSliceForGift", 800, WindowsillTests::foxSwapsSliceForGift);
         add(tests, "defaultBatch", "foxReachesHigherSill", 800, WindowsillTests::foxReachesHigherSill);
         add(tests, "defaultBatch", "foxLeavesWhatItCarried", 800, WindowsillTests::foxLeavesWhatItCarried);
+        add(tests, "defaultBatch", "foxStretchesFromTheCorner", 100, WindowsillTests::foxStretchesFromTheCorner);
         add(tests, "defaultBatch", "foxDropsWhatItWasDoing", 100, WindowsillTests::foxDropsWhatItWasDoing);
         add(tests, "defaultBatch", "foxCannotReachThroughGlass", 800, WindowsillTests::foxCannotReachThroughGlass);
         add(tests, "defaultBatch", "foxInCaveBelowIsNotTempted", 800, WindowsillTests::foxInCaveBelowIsNotTempted);
@@ -172,6 +173,22 @@ public class WindowsillTests {
     private static void foxLeavesWhatItCarried(GameTestHelper helper) {
         foxStealsFrom(helper, SILL, fox -> fox.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.AMETHYST_SHARD)),
                 gift -> helper.assertTrue(gift.is(Items.AMETHYST_SHARD), "Should trade its shard, left " + gift));
+    }
+
+    /** Foxes stop walking anywhere in a block, so also where the pie is almost out of reach. */
+    private static void foxStretchesFromTheCorner(GameTestHelper helper) {
+        WindowsillBlockEntity sill = placeSill(helper, SILL);
+        putPie(helper, sill, 0);
+        Fox fox = spawnFox(helper);
+        helper.runAfterDelay(5, () -> {
+            Vec3 pie = Vec3.atCenterOf(sill.getBlockPos());
+            fox.setPos(pie.x + 1.4, fox.getY(), pie.z + 1.4);
+            helper.assertTrue(StealPieGoal.of(fox).tempt(sill), "Should be tempted");
+        });
+        helper.runAfterDelay(25, () -> {
+            helper.assertTrue(sill.slicesLeft() == 3, "Should reach the pie");
+            helper.succeed();
+        });
     }
 
     private static void foxDropsWhatItWasDoing(GameTestHelper helper) {
