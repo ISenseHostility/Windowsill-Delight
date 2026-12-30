@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.3.0
+
+Update the server and the game of the players together. Otherwise the new advancements show up without a proper name.
+
+**Advancements**
+
+- Three new advancements in the tab of Farmer's Delight: for your first slice of a cooled pie, for your first gift from a fox, and for an emerald for a slice of pie.
+
+**Tooltips**
+
+- A cooled slice now always says which effects it gives, and for how long. With most versions of Farmer's Delight for 26.x it only said that they last longer.
+
+**Windowsills**
+
+- You can see a windowsill in your hand now. It was almost completely below the edge of the screen.
+
+**Foxes**
+
+- After a theft, the next fox now also waits at least 30 seconds if the world was closed in the meantime, as long as the gift is still on the windowsill.
+
 ## 1.2.0
 
 **More versions**

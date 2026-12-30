@@ -59,6 +59,18 @@ A small [Farmer's Delight](https://www.curseforge.com/minecraft/mc-mods/farmers-
 | Use an empty hand | Collect gifts, or eat a slice if there are none |
 | Sneak and use an empty hand | Take back a pie that is whole and still warm |
 
+A cooled slice says in its tooltip which effects it gives, and for how long.
+
+### Advancements
+
+You find these in the tab of Farmer's Delight.
+
+| Advancement | What to do |
+| --- | --- |
+| **Worth the Wait** | Take a slice of a pie that has cooled on a windowsill |
+| **Polite Thieves** | Collect what a fox left on your windowsill for a slice of pie |
+| **Slice of the Profits** | Get an emerald for a slice of pie |
+
 > [!TIP]
 > Want a visitor? Sneak, or watch from indoors through the glass. Foxes that trust you don't care either way. They will rob you to your face.
 
@@ -110,6 +122,7 @@ On a server, the settings of the server count. Foxes also leave pies alone when 
 - **Windowsills** of every wood are in the block and item tag `#windowsilldelight:windowsills`.
 - **Pies** come from the item tag `#windowsilldelight:pies`, which includes `#farmersdelight:pies`. Any pie in it works as long as its block extends Farmer's Delight's `PieBlock`.
 - **Gifts** are the loot table `windowsilldelight:gameplay/fox_gift`.
+- **Advancements** are `windowsilldelight:cooled_slice`, `windowsilldelight:gift` and `windowsilldelight:emerald`.
 
 </details>
 
@@ -135,6 +148,9 @@ The jar ends up in the `build/libs` folder of that version. The others work the 
 | `versions/<minecraft>/common` | The mod itself, once for each generation of Minecraft |
 | `versions/<minecraft>/<loader>` | What connects it to Fabric, Forge or NeoForge |
 | `branding` | The pixel art, and the script that draws it |
+| `tools` | Tests with real servers and the real game |
+
+`python3 tools/test_jars.py` tries the finished jars on real servers, and `python3 tools/client_test.py` plays the game and takes screenshots. Both explain at the top of the file what they need.
 
 <details>
 <summary><b>Publishing to CurseForge</b></summary>
