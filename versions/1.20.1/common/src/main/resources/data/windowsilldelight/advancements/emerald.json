@@ -1,0 +1,19 @@
+{
+  "parent": "windowsilldelight:gift",
+  "display": {
+    "icon": {
+      "item": "minecraft:emerald"
+    },
+    "title": {
+      "translate": "advancements.windowsilldelight.emerald.title"
+    },
+    "description": {
+      "translate": "advancements.windowsilldelight.emerald.description"
+    }
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

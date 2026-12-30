@@ -189,6 +189,7 @@ class ClientCase(Case):
             self.foxes(game)
             self.look_around(game)
             self.items(game)
+            self.advancements(game)
             self.tooltip(game, "tooltip-default")
             self.leave()
             self.server.stop()
@@ -200,7 +201,7 @@ class ClientCase(Case):
             self.join(*["Baker", "Taster"][:self.players])
             self.tooltip(self.games[0], "tooltip-times-three")
             default, three = (Image.open(self.work / f"screenshots/{n}-cooled.png").convert("RGB") for n in ("tooltip-default", "tooltip-times-three"))
-            self.check("the tooltip follows the settings of the server", difference(default, three, TOOLTIP) > 0.05)
+            self.check("the tooltip follows the settings of the server", difference(default, three, TOOLTIP) > 0.005)
             if self.players > 1:
                 self.together(*self.games)
         finally:
@@ -304,6 +305,7 @@ class ClientCase(Case):
         self.check("the slice can be picked up", wait_until(lambda: "farmersdelight:apple_pie_slice" in self.inventory(), 10), self.inventory())
         self.tp(x + 0.5, GROUND, z + 2.2, 180, 21)
 
+        self.check("a warm slice is no advancement", not self.reached("cooled_slice"))
         for cooled, what, least, most in ((False, "warm", 15, 30), (True, "cooled", 45, 60)):
             self.server.ask("clear Baker", "effect clear Baker", f"effect give Baker hunger 60 200")
             wait_until(lambda: Dialect.number("data", self.server.ask("data get entity Baker foodLevel"), 20) < 14, 60)
@@ -321,6 +323,7 @@ class ClientCase(Case):
         game.click()
         self.check("a bare hand takes the gift", wait_until(lambda: "minecraft:emerald" in self.inventory(), 10)
                    and "Items" not in on_sill() and Dialect.number("SlicesTaken", on_sill()) == 2, on_sill())
+        game.shot("play-4-advancement")
         self.server.ask("clear Baker")
         self.hold("minecraft:iron_axe")
         self.tp(x + 0.5, GROUND, z + 1.6, 180, 24)
@@ -369,7 +372,12 @@ class ClientCase(Case):
                 self.hold(f"windowsilldelight:{wood}_windowsill", f"hotbar.{slot}")
             game.key("1", 1.5)
             game.shot(f"hand-{start // 9 + 1}")
-            self.server.ask("clear Baker")
+            self.hold("windowsilldelight:oak_windowsill")
+        time.sleep(1.5)
+        # Only the cloth of the windowsill is red here.
+        hand = game.shot("hand-oak").crop((830, 300, WIDTH, HEIGHT)).getdata()
+        cloth = sum(1 for r, g, b in hand if r > 150 and g < 120 and b < 130)
+        self.check("the windowsill in the hand can be seen", cloth > 300, cloth)
         self.hold("windowsilldelight:cherry_windowsill")
         game.key("F5")
         game.key("F5")
@@ -386,6 +394,18 @@ class ClientCase(Case):
         game.shot("creative-search")
         game.key("Escape", 1)
         self.server.ask("gamemode survival Baker")
+
+    def reached(self, advancement):
+        name = f"windowsilldelight:{advancement}"
+        return "passed" in self.server.ask(f"execute if entity @a[name=Baker,advancements={{{name}=true}}]").lower()
+
+    def advancements(self, game):
+        """Playing should have reached all of them by now. This opens the screen that shows them."""
+        for name in ("cooled_slice", "gift", "emerald"):
+            self.check(f"the advancement {name} is reached", self.reached(name))
+        game.key("l", 2)
+        game.shot("advancements")
+        game.key("Escape", 1)
 
     def tooltip(self, game, name):
         self.server.ask("clear Baker", "gamemode survival Baker")

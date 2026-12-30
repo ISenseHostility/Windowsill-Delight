@@ -8,6 +8,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -79,6 +80,7 @@ public class WindowsillBlock extends BaseEntityBlock {
         if (level.getBlockEntity(pos) instanceof WindowsillBlockEntity sill) {
             if (sill.hasPie() && ItemUtils.isKnife(stack)) {
                 if (!level.isClientSide()) {
+                    sill.noticeCooledSlice(player);
                     Block.popResourceFromFace(level, pos, hit.getDirection() == Direction.DOWN ? Direction.UP : hit.getDirection(), sill.takeSlice());
                     level.playSound(null, pos, FarmersDelight.sliceSound(), SoundSource.PLAYERS, 0.8F, 0.8F);
                 }
@@ -101,7 +103,13 @@ public class WindowsillBlock extends BaseEntityBlock {
         }
         if (sill.hasGifts()) {
             if (!level.isClientSide()) {
-                sill.takeGifts().forEach(player.getInventory()::placeItemBackInInventory);
+                Milestones.reach(Milestones.GIFT, player);
+                for (ItemStack gift : sill.takeGifts()) {
+                    if (gift.is(Items.EMERALD)) {
+                        Milestones.reach(Milestones.EMERALD, player);
+                    }
+                    player.getInventory().placeItemBackInInventory(gift);
+                }
                 level.playSound(null, pos, SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.4F, 1.4F);
             }
             return InteractionResult.sidedSuccess(level.isClientSide());

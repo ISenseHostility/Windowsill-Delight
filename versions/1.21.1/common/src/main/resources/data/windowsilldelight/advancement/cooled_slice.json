@@ -1,0 +1,19 @@
+{
+  "parent": "farmersdelight:main/root",
+  "display": {
+    "icon": {
+      "id": "farmersdelight:apple_pie_slice"
+    },
+    "title": {
+      "translate": "advancements.windowsilldelight.cooled_slice.title"
+    },
+    "description": {
+      "translate": "advancements.windowsilldelight.cooled_slice.description"
+    }
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

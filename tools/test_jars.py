@@ -339,9 +339,13 @@ class Case:
         data = self.block(20, GROUND, 40)
         self.check("a wrong setting becomes the default", Dialect.flag("Cooled", data) and Dialect.number("CoolingTicks", data) == COOLING_TICKS, data)
         server.send(f"gamerule {rule} true")
+        # This one was robbed just before it was saved.
+        self.pen(80, 20, self.pie(taken=1, ticks=300, gifts=["minecraft:egg"]))
         self.theft(48, 20, "a fox that may again")
         holds = self.fox_holds(48)
         self.check("the fox holds the slice", "farmersdelight:apple_pie_slice" in holds, holds)
+        patient = wait_until(lambda: Dialect.number("SlicesTaken", d := self.block(80, GROUND + 1, 20), 0) > 1 and d, 120)
+        self.check("the next fox waits half a minute, also after a restart", patient and Dialect.number("CoolingTicks", patient) >= 900, patient)
         self.stop()
 
     def check_log(self, log):

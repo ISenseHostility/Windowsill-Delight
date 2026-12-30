@@ -1,5 +1,5 @@
 {
-  "parent": "minecraft:block/block",
+  "parent": "minecraft:block/thin_block",
   "textures": {
     "particle": "#wood",
     "cloth": "windowsilldelight:block/windowsill_cloth"

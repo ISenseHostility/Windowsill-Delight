@@ -17,6 +17,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestFunction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffects;
@@ -68,8 +69,10 @@ public class WindowsillTests {
         add(tests, "defaultBatch", "cooledPieDoesNotSmell", 800, WindowsillTests::cooledPieDoesNotSmell);
         // Changes a game rule, so it cannot run next to the others.
         add(tests, "mob_griefing_off", "respectsMobGriefing", 800, WindowsillTests::respectsMobGriefing);
+        add(tests, "defaultBatch", "foxWaitsAfterARestart", 800, WindowsillTests::foxWaitsAfterARestart);
         add(tests, "defaultBatch", "everyWoodWorks", 100, WindowsillTests::everyWoodWorks);
         add(tests, "defaultBatch", "everyGiftRollGivesSomething", 100, WindowsillTests::everyGiftRollGivesSomething);
+        add(tests, "defaultBatch", "milestonesAreNoticed", 100, WindowsillTests::milestonesAreNoticed);
         return tests;
     }
 
@@ -122,9 +125,7 @@ public class WindowsillTests {
             int expected = cooled ? 1200 : 600;
             putPie(helper, sill, cooled ? COOLING_TICKS : 0);
             if (cooled) {
-                CompoundTag tag = sill.saveWithoutMetadata(helper.getLevel().registryAccess());
-                tag.putBoolean("Cooled", true);
-                sill.loadWithComponents(tag, helper.getLevel().registryAccess());
+                restart(helper, sill, tag -> tag.putBoolean("Cooled", true));
             }
 
             Player fromSill = player(helper, ItemStack.EMPTY);
@@ -288,6 +289,20 @@ public class WindowsillTests {
         });
     }
 
+    /** The first gift is from a fox that was here just before. */
+    private static void foxWaitsAfterARestart(GameTestHelper helper) {
+        WindowsillBlockEntity sill = placeSill(helper, SILL);
+        putPie(helper, sill, 300);
+        sill.gifts().set(0, new ItemStack(Items.EGG));
+        restart(helper, sill, tag -> {
+        });
+        spawnFox(helper);
+        helper.runAfterDelay(500, () -> {
+            helper.assertTrue(sill.isSteaming() && sill.slicesLeft() == 4, "Foxes should wait half a minute after a theft");
+            helper.succeed();
+        });
+    }
+
     private static void respectsMobGriefing(GameTestHelper helper) {
         GameRules.BooleanValue rule = helper.getLevel().getGameRules().getRule(GameRules.RULE_MOBGRIEFING);
         rule.set(false, helper.getLevel().getServer());
@@ -344,6 +359,43 @@ public class WindowsillTests {
         helper.succeed();
     }
 
+    private static void milestonesAreNoticed(GameTestHelper helper) {
+        WindowsillBlockEntity sill = placeSill(helper, SILL);
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        try {
+            ItemStack knife = new ItemStack(fd("iron_knife"));
+            putPie(helper, sill, 0);
+            player.setItemInHand(InteractionHand.MAIN_HAND, knife);
+            click(helper, player);
+            assertReached(helper, player, "cooled_slice", false);
+            restart(helper, sill, tag -> tag.putBoolean("Cooled", true));
+            click(helper, player);
+            helper.assertTrue(sill.slicesLeft() == 2, "Should have cut two slices");
+            assertReached(helper, player, "cooled_slice", true);
+
+            assertReached(helper, player, "gift", false);
+            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            sill.gifts().set(0, new ItemStack(Items.POPPY));
+            click(helper, player);
+            assertReached(helper, player, "gift", true);
+            assertReached(helper, player, "emerald", false);
+            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            sill.gifts().set(1, new ItemStack(Items.EMERALD));
+            click(helper, player);
+            assertReached(helper, player, "emerald", true);
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+        helper.killAllEntitiesOfClass(ItemEntity.class);
+        helper.succeed();
+    }
+
+    private static void assertReached(GameTestHelper helper, ServerPlayer player, String name, boolean expected) {
+        var advancement = helper.getLevel().getServer().getAdvancements().get(WindowsillDelight.id(name));
+        helper.assertTrue(advancement != null, "There should be an advancement " + name);
+        helper.assertTrue(player.getAdvancements().getOrStartProgress(advancement).isDone() == expected, name + " should " + (expected ? "" : "not ") + "be reached");
+    }
+
     // ---- Helpers ----
 
     private static void foxStealsFrom(GameTestHelper helper, BlockPos pos, Consumer<Fox> setup, Consumer<ItemStack> checkGift) {
@@ -383,8 +435,13 @@ public class WindowsillTests {
     /** Puts down an apple pie that has been cooling for a while, by way of save data. */
     private static void putPie(GameTestHelper helper, WindowsillBlockEntity sill, int coolingTicks) {
         sill.setPie(new ItemStack(fd("apple_pie")));
+        restart(helper, sill, tag -> tag.putInt("CoolingTicks", coolingTicks));
+    }
+
+    /** Saves a windowsill, changes something in its data, and loads it again. */
+    private static void restart(GameTestHelper helper, WindowsillBlockEntity sill, Consumer<CompoundTag> change) {
         CompoundTag tag = sill.saveWithoutMetadata(helper.getLevel().registryAccess());
-        tag.putInt("CoolingTicks", coolingTicks);
+        change.accept(tag);
         sill.loadWithComponents(tag, helper.getLevel().registryAccess());
     }
 

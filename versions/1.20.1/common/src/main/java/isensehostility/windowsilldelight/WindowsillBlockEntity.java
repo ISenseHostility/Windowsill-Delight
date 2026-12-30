@@ -122,7 +122,15 @@ public class WindowsillBlockEntity extends BlockEntity {
         return slice;
     }
 
+    /** Call before a player takes a slice. */
+    void noticeCooledSlice(Player player) {
+        if (isCooled()) {
+            Milestones.reach(Milestones.COOLED_SLICE, player);
+        }
+    }
+
     public void eatSlice(Player player) {
+        noticeCooledSlice(player);
         ItemStack leftover = takeSlice().finishUsingItem(player.level(), player);
         // Pies of other mods may come on a plate. In creative mode, the slice itself is what is left.
         if (!leftover.isEmpty() && !player.getAbilities().instabuild) {
@@ -303,9 +311,10 @@ public class WindowsillBlockEntity extends BlockEntity {
         slicesTaken = tag.getInt("SlicesTaken");
         coolingTicks = tag.getInt("CoolingTicks");
         cooled = tag.getBoolean("Cooled");
-        nextSniff = Math.max(FIRST_SNIFF_DELAY, coolingTicks + SNIFF_INTERVAL);
         gifts = NonNullList.withSize(GIFT_SLOTS, ItemStack.EMPTY);
         ContainerHelper.loadAllItems(tag, gifts);
+        // A gift may have been left just before this was saved, and the next fox has to wait.
+        nextSniff = Math.max(FIRST_SNIFF_DELAY, coolingTicks + (hasGifts() ? THEFT_COOLDOWN : SNIFF_INTERVAL));
     }
 
     @Override
