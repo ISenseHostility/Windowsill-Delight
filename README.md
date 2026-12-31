@@ -35,7 +35,7 @@ A small [Farmer's Delight](https://www.curseforge.com/minecraft/mc-mods/farmers-
 </tr>
 <tr>
 <td><img src="branding/icon-gift.gif" alt="Berries" width="72"></td>
-<td><b>Get paid.</b> Foxes are polite. Where the slice was, you find a gift: berries, a feather, and sometimes an emerald. If the fox was carrying something, it leaves that instead.</td>
+<td><b>Get paid.</b> Foxes are polite. Where the slice was, you find a gift: berries, a feather, and sometimes an emerald. A snow fox brings snowballs, salmon or ferns instead of berries and flowers. If a fox was carrying something, it leaves that.</td>
 </tr>
 <tr>
 <td><img src="branding/icon-dog.gif" alt="A dog with a collar" width="72"></td>
@@ -60,6 +60,29 @@ A small [Farmer's Delight](https://www.curseforge.com/minecraft/mc-mods/farmers-
 | Sneak and use an empty hand | Take back a pie that is whole and still warm |
 
 A cooled slice says in its tooltip which effects it gives, and for how long.
+
+### Pies from other add-ons
+
+Next to the pies of Farmer's Delight, you can cool the pies, tarts and cheesecakes of these add-ons. You don't need any of them.
+
+| Add-on | What you can cool |
+| --- | --- |
+| **Brewin' and Chewin'** | Quiche, but not on Fabric 1.20.1 |
+| **Casualness Delight** | Quiche Lorraine and stargazy pie |
+| **Cultural Delights** | Butterscotch cinnamon pie |
+| **Dungeon's Delight** | Sculk tart and spider pie |
+| **End's Delight** | Chorus fruit pie |
+| **Ender's Delight** | Chorus pie, but not on Forge 1.20.1 |
+| **Fright's Delight** | All seven pies and cheesecakes |
+| **Gensokyo Delight** | Tarte Lune |
+| **Immortalers Delight** | Himekaido yogurt pie, pearlip pie and walnut pie |
+| **Muffin's Thai Delight** | Coconut pie, honey coconut pie and mango cheesecake |
+| **Pineapple Delight** | Pineapple pie |
+| **Rustic Delight** | All four cheesecakes |
+| **Seed Delight** | Rosehip pie, but not on Fabric 1.21.1 |
+| **Trail & Tales Delight** | Cherry cheese pie, crystal crabapple pie and lantern fruit cheesecake |
+
+Which pies an add-on has depends on your version of Minecraft.
 
 ### Advancements
 
@@ -120,8 +143,8 @@ On a server, the settings of the server count. Foxes also leave pies alone when 
 <br>
 
 - **Windowsills** of every wood are in the block and item tag `#windowsilldelight:windowsills`.
-- **Pies** come from the item tag `#windowsilldelight:pies`, which includes `#farmersdelight:pies`. Any pie in it works as long as its block extends Farmer's Delight's `PieBlock`.
-- **Gifts** are the loot table `windowsilldelight:gameplay/fox_gift`.
+- **Pies** come from the item tag `#windowsilldelight:pies`, which includes `#farmersdelight:pies` and the pies of the add-ons above. Any pie in it works as long as its block extends Farmer's Delight's `PieBlock`.
+- **Gifts** are the loot table `windowsilldelight:gameplay/fox_gift`. The fox is `this` in it, so gifts can depend on the kind of fox.
 - **Advancements** are `windowsilldelight:cooled_slice`, `windowsilldelight:gift` and `windowsilldelight:emerald`.
 
 </details>

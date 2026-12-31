@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.0
+
+**Pies from other add-ons**
+
+- You can now cool pies from many other add-ons for Farmer's Delight on a windowsill: Brewin' and Chewin', Casualness Delight, Cultural Delights, Dungeon's Delight, End's Delight, Ender's Delight, Fright's Delight, Gensokyo Delight, Immortalers Delight, Muffin's Thai Delight, Pineapple Delight, Seed Delight, and Trail & Tales Delight.
+- Not everywhere: this leaves out the quiche of Brewin' and Chewin' on Fabric 1.20.1, the chorus pie of Ender's Delight on Forge 1.20.1, and the rosehip pie of Seed Delight on Fabric 1.21.1.
+
+**Foxes**
+
+- Snow foxes bring gifts of their own: snowballs, salmon or ferns, instead of the berries and poppies of a red fox. Feathers, eggs, rabbit hides and the rare finds still come from both.
+
 ## 1.3.0
 
 Update the server and the game of the players together. Otherwise the new advancements show up without a proper name.
