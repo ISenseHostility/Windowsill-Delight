@@ -81,6 +81,22 @@ def newest_on_modrinth(project, minecraft, loader):
     return modrinth_file(max(versions, key=lambda v: v["date_published"]))
 
 
+def with_dependencies(projects, minecraft, loader):
+    """The newest files of mods and of everything they need, without Farmer's Delight and Fabric API. Leaves out mods that have no file for this version."""
+    files, waiting, seen = {}, list(projects), {"R2OftAxM", "7vxePowz", "P7dR8mSH"}
+    while waiting:
+        project = waiting.pop(0)
+        if project in seen:
+            continue
+        seen.add(project)
+        versions = fetch_json(f"{MODRINTH}/project/{project}/version?loaders=%5B%22{loader}%22%5D&game_versions=%5B%22{minecraft}%22%5D")
+        if versions:
+            newest = max(versions, key=lambda v: v["date_published"])
+            files[project] = modrinth_file(newest)
+            waiting += [d["project_id"] for d in newest["dependencies"] if d["dependency_type"] == "required" and d["project_id"]]
+    return files
+
+
 def curse_file(project, file):
     return download(f"https://www.cursemaven.com/curse/maven/fd-{project}/{file}/fd-{project}-{file}.jar")
 
@@ -242,10 +258,10 @@ def wait_until(check, seconds, pause=0.5):
         time.sleep(pause)
 
 
-def pies_in(farmers_delight):
-    """The items in the pies tag of a Farmer's Delight jar."""
-    with zipfile.ZipFile(farmers_delight) as jar:
-        name = next(n for n in jar.namelist() if re.fullmatch(r"data/farmersdelight/tags/items?/pies\.json", n))
+def pies_in(mod, namespace="farmersdelight"):
+    """The items in the pies tag of a mod."""
+    with zipfile.ZipFile(mod) as jar:
+        name = next(n for n in jar.namelist() if re.fullmatch(rf"data/{namespace}/tags/items?/pies\.json", n))
         values = json.loads(jar.read(name))["values"]
     return [v if isinstance(v, str) else v["id"] for v in values]
 
@@ -283,6 +299,12 @@ class Dialect:
     def number(name, text, default=None):
         found = re.search(rf'\b{name}"?: (-?\d+)', text)
         return int(found[1]) if found else default
+
+
+def has_block(jar, block):
+    """Whether a mod has this block."""
+    with zipfile.ZipFile(jar) as file:
+        return "assets/{}/blockstates/{}.json".format(*block.split(":")) in file.namelist()
 
 
 def woods(jar):

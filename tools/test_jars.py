@@ -4,8 +4,8 @@
 
 Build the jars first. --accept-eula says that you agree with https://aka.ms/MinecraftEULA.
 
-Every server starts four times in the same world: with the last release, with the new jar, with changed settings, and
-with a setting that makes no sense. Everything it downloads, and the logs, end up in the build folder.
+Every server starts a few times in the same world: with the last release, with the new jar, with changed settings, with
+a setting that makes no sense, and with other add-ons for Farmer's Delight if there are any with pies. Everything it downloads, and the logs, end up in the build folder.
 """
 import argparse
 import concurrent.futures
@@ -27,6 +27,38 @@ WORK = ROOT / "build/test-jars"
 COOLING_TICKS = 3600
 GROUND = -60
 PRINTING = threading.Lock()
+# Gifts that only one kind of fox brings.
+FROM_THE_FOREST = ["minecraft:sweet_berries", "minecraft:poppy", "minecraft:glow_berries"]
+FROM_THE_SNOW = ["minecraft:snowball", "minecraft:salmon", "minecraft:fern"]
+# Add-ons for Farmer's Delight by their name on Modrinth, and their pies. Not every version of an add-on has all of them.
+CULTURAL_DELIGHTS = ["culturaldelights:butterscotch_cinnamon_pie"]
+ADD_ONS = {
+    # The version for Fabric 1.20.1 is a mod of its own, with a quiche that is no PieBlock.
+    "brewin-and-chewin": ["brewinandchewin:quiche"],
+    "casualness-delight": ["casualness_delight:quiche_lorraine", "casualness_delight:stargazy_pie"],
+    "cultural-delights": CULTURAL_DELIGHTS,
+    "cultural-delights-fabric": CULTURAL_DELIGHTS,
+    "dungeons_delight": ["dungeonsdelight:sculk_tart", "dungeonsdelight:spider_pie"],
+    # Dungeon's Delight needs this, but does not always say so.
+    "runiclib": [],
+    "enders-delight": ["endersdelight:chorus_pie"],
+    "ends-delight": ["ends_delight:chorus_fruit_pie"],
+    "expanded-delight": ["expandeddelight:cranberry_cobbler", "expandeddelight:honeyed_goat_cheese_tart"],
+    "frights-delight": ["frightsdelight:cobweb_pie", "frightsdelight:ghasttear_pie", "frightsdelight:rotten_flesh_pie", "frightsdelight:slimeapple_pie",
+                        "frightsdelight:soul_berry_cheesecake", "frightsdelight:spidereye_pie", "frightsdelight:wither_berry_cheesecake"],
+    "gensokyo-delight-youkais-feasts": ["youkaisfeasts:tarte_lune"],
+    "immortalers-delight": ["immortalers_delight:himekaido_yogurt_pie", "immortalers_delight:pearlip_pie", "immortalers_delight:walnut_pie"],
+    "muffins-thais-delight": ["muffins_thaidelight:coconut_pie", "muffins_thaidelight:honey_coconut_pie", "muffins_thaidelight:mango_cheesecake"],
+    "pineapple-delight": ["pineapple_delight:pineapple_pie"],
+    "seed-delight": ["seeddelight:rosehip_pie"],
+    "trailtales-delight": ["trailandtales_delight:cherry_cheese_pie", "trailandtales_delight:crystal_crabapple_pie", "trailandtales_delight:lantern_fruit_cheesecake"],
+    # This one puts its pies in the tag of Farmer's Delight itself.
+    "rustic-delight": ["rusticdelight:cherry_blossom_cheesecake", "rusticdelight:coffee_cheesecake", "rusticdelight:frozen_cheesecake", "rusticdelight:syrup_cheesecake"],
+}
+# These are not built on the PieBlock of Farmer's Delight.
+OTHER_BLOCKS = {("1.20.1-forge", "endersdelight:chorus_pie")}
+# These do not even start there. Seed Delight cannot find a library, and the library of Dungeon's Delight needs a newer Forge.
+BROKEN_ADD_ONS = {("1.21.1-fabric", "seed-delight"), ("1.20.1-neoforge", "dungeons_delight"), ("1.20.1-neoforge", "runiclib")}
 
 
 def last_release():
@@ -90,11 +122,11 @@ class Case:
 
     # ---- Commands ----
 
-    def start(self, jar, log):
+    def start(self, jar, log, add_ons=()):
         mods = self.folder / "mods"
         shutil.rmtree(mods, ignore_errors=True)
         mods.mkdir()
-        for file in (jar, self.farmers_delight, *self.libraries):
+        for file in (jar, self.farmers_delight, *self.libraries, *add_ons):
             shutil.copy(file, mods)
         self.server = Server(self.command, self.folder, 25600 + self.number, WORK / self.title / f"{log}.log")
         return self.server
@@ -159,7 +191,7 @@ class Case:
         path = "equipment.mainhand" if self.dialect.new else "HandItems[0]"
         return self.server.ask(f"data get entity @e[type=fox,tag=pen{x},limit=1] {path}")
 
-    def theft(self, x, z, what, gift=None):
+    def theft(self, x, z, what, gift=None, never=()):
         """Waits until a fox took a slice, and checks what it left. It may have come back when this looks."""
         data = wait_until(lambda: (d := self.block(x, GROUND + 1, z)) and Dialect.number("SlicesTaken", d, 0) > 0 and d, 120)
         self.check(f"{what} takes a slice", data, "no slice was stolen")
@@ -167,10 +199,10 @@ class Case:
             taken = Dialect.number("SlicesTaken", data)
             items = data.partition("Items: [")[2].partition("]")[0]
             left = re.findall(r'\bid: "([^"]+)"', items)
-            self.check(f"{what} leaves {gift or 'a gift'}", len(left) == taken and gift in (None, left[0]), data)
+            self.check(f"{what} leaves {gift or 'a gift'}", len(left) == taken and gift in (None, left[0]) and not set(left) & set(never), data)
             self.check(f"{what} takes one slice at a time", taken <= 1 + (Dialect.number("CoolingTicks", data) - 200) // 600, data)
 
-    # ---- The four starts ----
+    # ---- The starts ----
 
     def run(self):
         self.farmers_delight = farmers_delight_for(self.p, self.port)
@@ -189,6 +221,7 @@ class Case:
             self.play()
             self.play_with_other_settings()
             self.play_with_wrong_setting()
+            self.play_with_add_ons()
         finally:
             if self.server and self.server.process.poll() is None:
                 self.server.kill()
@@ -230,7 +263,7 @@ class Case:
             "coolingSeconds": "180", "cooledEffectMultiplier": "2.0", "foxesStealPies": "true", "smellRadius": "16"}.items(), self.settings())
 
         # Foxes take a while, so do the rest in the meantime.
-        pens = {"a fox": 48, "a fox with a shard": 80, "a fox near a cooled pie": 112, "a fox near a tame dog": 144}
+        pens = {"a fox": 48, "a fox with a shard": 80, "a fox near a cooled pie": 112, "a fox near a tame dog": 144, "a snow fox": 176}
         shard = "," + self.dialect.held(self.dialect.item("minecraft:amethyst_shard"))
         self.pen(48, 20, self.pie(ticks=190))
         self.pen(80, 20, self.pie(ticks=190), shard)
@@ -238,12 +271,15 @@ class Case:
         self.pen(144, 20, self.pie(ticks=190))
         server.send(f"summon wolf 147 {GROUND} 26 {{Owner:[I;1,2,3,4],Sitting:1b,PersistenceRequired:1b}}")
 
+        self.pen(176, 20, self.pie(ticks=190), ",Type:\"snow\"")
+
         self.all_pies_and_woods()
         self.breaking()
         self.comparator()
 
-        self.theft(pens["a fox"], 20, "a fox")
+        self.theft(pens["a fox"], 20, "a fox", never=FROM_THE_SNOW)
         self.theft(pens["a fox with a shard"], 20, "a fox with a shard", "minecraft:amethyst_shard")
+        self.theft(pens["a snow fox"], 20, "a snow fox", never=FROM_THE_FOREST)
         # By now the other two had at least as long.
         guarded = wait_until(lambda: (Dialect.number("CoolingTicks", d := self.block(144, GROUND + 1, 20), 0) > 800) and d, 120)
         self.check("a tame dog guards a pie", guarded and Dialect.number("SlicesTaken", guarded) == 0, guarded or self.block(144, GROUND + 1, 20))
@@ -315,8 +351,9 @@ class Case:
         cooled = wait_until(lambda: Dialect.flag("Cooled", d := self.block(48, GROUND + 1, 20)) and d, 60)
         self.check("a pie cools as fast as the settings say", cooled and Dialect.number("CoolingTicks", cooled) == 200, cooled)
         self.check("the settings are kept", self.settings().items() >= changed.items(), f"{changed} became {self.settings()}")
-        self.change_setting("coolingSeconds", 3600)
+        # Only when it has stopped, because a running server may write its own settings over this.
         self.stop()
+        self.change_setting("coolingSeconds", 3600)
 
         server = self.start(self.jar, "3-no-thieves")
         self.pen(48, 20, self.pie(ticks=190))
@@ -347,6 +384,52 @@ class Case:
         patient = wait_until(lambda: Dialect.number("SlicesTaken", d := self.block(80, GROUND + 1, 20), 0) > 1 and d, 120)
         self.check("the next fox waits half a minute, also after a restart", patient and Dialect.number("CoolingTicks", patient) >= 900, patient)
         self.stop()
+
+    def add_ons(self, without=()):
+        """Other add-ons for this version, with everything they need, and their pies."""
+        files = servers.with_dependencies([a for a in ADD_ONS if a not in without and (self.title, a) not in BROKEN_ADD_ONS], self.p["minecraft_version"], self.p["loader"])
+        pies = [pie for project, its_pies in ADD_ONS.items() if project in files for pie in its_pies
+                if servers.has_block(files[project], pie) and (self.name, pie) not in OTHER_BLOCKS]
+        return list(files.values()), pies
+
+    def play_with_add_ons(self):
+        """Uses the pies of other add-ons. Not every loader and version has some."""
+        files, pies = self.add_ons()
+        untested = {p for p in servers.pies_in(self.jar, "windowsilldelight") if not p.startswith("#")} - {p for its_pies in ADD_ONS.values() for p in its_pies}
+        self.check("this test knows all pies of other add-ons", not untested, untested)
+        if not pies:
+            print(f"skip   {self.title}: there are no add-ons with pies for it", flush=True)
+            return
+        self.change_setting("coolingSeconds", 180)
+        # Commands of 1.20.1 cannot see which tags an item has, but a predicate can.
+        pack = self.folder / "world/datapacks/test"
+        (pack / "data/test/predicates").mkdir(parents=True, exist_ok=True)
+        (pack / "pack.mcmeta").write_text('{"pack": {"pack_format": 15, "description": "test"}}')
+        (pack / "data/test/predicates/holds_pie.json").write_text(json.dumps({
+            "condition": "minecraft:entity_properties", "entity": "this", "predicate": {"equipment": {"mainhand": {"tag": "windowsilldelight:pies"}}}}))
+        server = self.start(self.jar, "5-add-ons", files)
+        rows = {pie: 2 * i for i, pie in enumerate(pies)}
+        server.send(f"summon armor_stand 6 {GROUND} 100 {{Tags:[\"holder\"],NoGravity:1b}}")
+        wait_until(lambda: "data:" in server.ask("data get entity @e[tag=holder,limit=1] Pos"), 60)
+        fits = "if predicate test:holds_pie" if self.dialect.old else "if items entity @s weapon.mainhand #windowsilldelight:pies"
+        for pie, x in rows.items():
+            server.send(f"item replace entity @e[tag=holder,limit=1] weapon.mainhand with {pie}")
+            answer = server.ask(f"execute as @e[tag=holder] {fits} run say it-fits")
+            self.check(f"{pie} is a pie for the windowsill", "it-fits" in answer, answer)
+            server.send(f"fill {x - 1} {GROUND} 90 {x + 1} {GROUND + 2} 92 air")
+            self.sill(x, GROUND, 91, self.pie(pie, taken=1, ticks=COOLING_TICKS - 100))
+        for pie, x in rows.items():
+            self.check(f"{pie} cools", wait_until(lambda: Dialect.flag("Cooled", self.block(x, GROUND, 91)), 60), self.block(x, GROUND, 91))
+        for pie, x in rows.items():
+            server.ask("kill @e[type=item]", f"setblock {x} {GROUND} 91 air destroy")
+
+            def slices():
+                counts, cooled = self.drops(x, GROUND, 91)
+                counts.pop("windowsilldelight:oak_windowsill", None)
+                return cooled and list(counts.values()) == [3] and pie not in counts
+            self.check(f"{pie} falls apart into three cooled slices", wait_until(slices, 20), self.drops(x, GROUND, 91))
+        self.stop()
+        self.check_log("5-add-ons")
 
     def check_log(self, log):
         text = (WORK / self.title / f"{log}.log").read_text(encoding="utf-8")

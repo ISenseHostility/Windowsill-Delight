@@ -1,5 +1,34 @@
 {
   "values": [
-    "#farmersdelight:pies"
+    "#farmersdelight:pies",
+    { "id": "brewinandchewin:quiche", "required": false },
+    { "id": "casualness_delight:quiche_lorraine", "required": false },
+    { "id": "casualness_delight:stargazy_pie", "required": false },
+    { "id": "culturaldelights:butterscotch_cinnamon_pie", "required": false },
+    { "id": "dungeonsdelight:sculk_tart", "required": false },
+    { "id": "dungeonsdelight:spider_pie", "required": false },
+    { "id": "endersdelight:chorus_pie", "required": false },
+    { "id": "ends_delight:chorus_fruit_pie", "required": false },
+    { "id": "expandeddelight:cranberry_cobbler", "required": false },
+    { "id": "expandeddelight:honeyed_goat_cheese_tart", "required": false },
+    { "id": "frightsdelight:cobweb_pie", "required": false },
+    { "id": "frightsdelight:ghasttear_pie", "required": false },
+    { "id": "frightsdelight:rotten_flesh_pie", "required": false },
+    { "id": "frightsdelight:slimeapple_pie", "required": false },
+    { "id": "frightsdelight:soul_berry_cheesecake", "required": false },
+    { "id": "frightsdelight:spidereye_pie", "required": false },
+    { "id": "frightsdelight:wither_berry_cheesecake", "required": false },
+    { "id": "immortalers_delight:himekaido_yogurt_pie", "required": false },
+    { "id": "immortalers_delight:pearlip_pie", "required": false },
+    { "id": "immortalers_delight:walnut_pie", "required": false },
+    { "id": "muffins_thaidelight:coconut_pie", "required": false },
+    { "id": "muffins_thaidelight:honey_coconut_pie", "required": false },
+    { "id": "muffins_thaidelight:mango_cheesecake", "required": false },
+    { "id": "pineapple_delight:pineapple_pie", "required": false },
+    { "id": "seeddelight:rosehip_pie", "required": false },
+    { "id": "trailandtales_delight:cherry_cheese_pie", "required": false },
+    { "id": "trailandtales_delight:crystal_crabapple_pie", "required": false },
+    { "id": "trailandtales_delight:lantern_fruit_cheesecake", "required": false },
+    { "id": "youkaisfeasts:tarte_lune", "required": false }
   ]
 }

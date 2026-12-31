@@ -35,15 +35,17 @@ OPTIONS = ["pauseOnLostFocus:false", "onboardAccessibility:false", "tutorialStep
 class Game:
     """The game of one player, on a screen of its own."""
 
-    def __init__(self, target, p, name, port, display, folder, world=None):
+    def __init__(self, target, p, name, port, display, folder, world=None, mods=()):
         self.name, self.display, self.folder = name, f":{display}", folder
         project = ROOT / f"versions/{p['line']}/{p['loader']}" / (p["minecraft_version"] if p["line"] == "26.x" else "")
         run = project / "run"
         if name != "Baker":
             run /= name.lower()
-        for old in ("saves", "config", "screenshots", "logs"):
+        for old in ("saves", "config", "screenshots", "logs", "mods"):
             shutil.rmtree(run / old, ignore_errors=True)
-        run.mkdir(parents=True, exist_ok=True)
+        (run / "mods").mkdir(parents=True)
+        for file in mods:
+            shutil.copy(file, run / "mods")
         if world:
             shutil.copytree(world, run / "saves/house", ignore=shutil.ignore_patterns("session.lock"))
         (run / "options.txt").write_text("\n".join(OPTIONS) + "\n")
@@ -119,6 +121,8 @@ class Game:
                 self.process.wait()
         self.screen.terminate()
         self.screen.wait()
+        # The in-game tests may use the same folder.
+        shutil.rmtree(self.run / "mods", ignore_errors=True)
 
 
 def difference(a, b, box=None):
@@ -149,10 +153,10 @@ class ClientCase(Case):
     def inventory(self, player="Baker"):
         return self.server.ask(f"data get entity {player} Inventory")
 
-    def join(self, *names):
+    def join(self, *names, mods=()):
         for i, name in enumerate(names):
             # One after the other, because Gradle writes the settings of both to the same files.
-            game = Game(self.name, self.p, name, 25600 + self.number, 90 + 2 * self.number + i, self.work)
+            game = Game(self.name, self.p, name, 25600 + self.number, 90 + 2 * self.number + i, self.work, mods=mods)
             self.games.append(game)
 
             def joined():
@@ -204,16 +208,19 @@ class ClientCase(Case):
             self.check("the tooltip follows the settings of the server", difference(default, three, TOOLTIP) > 0.005)
             if self.players > 1:
                 self.together(*self.games)
+            self.leave()
+            self.server.stop()
+            self.pies_of_other_add_ons()
         finally:
             self.leave()
             if self.server and self.server.process.poll() is None:
                 self.server.stop()
 
-    def begin(self, log):
+    def begin(self, log, add_ons=()):
         mods = self.folder / "mods"
         shutil.rmtree(mods, ignore_errors=True)
         mods.mkdir()
-        for file in (self.jar, self.farmers_delight, *self.libraries):
+        for file in (self.jar, self.farmers_delight, *self.libraries, *add_ons):
             shutil.copy(file, mods)
         self.server = servers.Server(self.command, self.folder, 25600 + self.number, self.work / f"{log}.log")
         rule = self.dialect.rule
@@ -258,6 +265,11 @@ class ClientCase(Case):
             game.shot(f"pie-{pie.split(':')[1]}")
         self.tp(15.5, GROUND + 0.6, 42.2, 180, 35)
         game.shot("gifts-close")
+        self.sill(10, GROUND + 1, 62, self.pie(taken=3, ticks=COOLING_TICKS, cooled=True, gifts=["minecraft:snowball", "minecraft:fern", "minecraft:salmon"]))
+        self.server.ask(f"summon fox 11.8 {GROUND} 61.6 {{Type:\"snow\",NoAI:1b,Rotation:[150f,0f]}}")
+        self.tp(11.2, GROUND + 0.6, 64.4, 170, 35)
+        game.shot("gifts-snow")
+        self.server.ask("kill @e[type=fox]", "setblock 10 -59 62 air")
 
         # Steam moves, and a cooled pie does not.
         self.sill(10, GROUND + 1, 60, self.pie(ticks=0))
@@ -270,6 +282,39 @@ class ClientCase(Case):
         shots = [game.shot("no-steam") for _ in range(4)]
         self.check("a cooled pie does not steam", max(difference(shots[0], s, box) for s in shots[1:]) < 0.05)
         game.key("F1")
+
+    def pies_of_other_add_ons(self):
+        if self.name in ("1.20.1-fabric", "1.20.1-forge", "1.21.1-fabric"):
+            # The names in the code of these are different in a finished jar. The other test script does test them.
+            print(f"skip   {self.title}: a game that is started by Gradle cannot load the finished jars of add-ons", flush=True)
+            return
+        # Methods without a name are numbered differently in a game that Gradle made, and this one changes one of them.
+        files, pies = self.add_ons(without=["muffins-thais-delight"] if self.loader == "neoforge" else [])
+        if not pies:
+            print(f"skip   {self.title}: there are no add-ons with pies for it", flush=True)
+            return
+        self.begin("server-add-ons", files)
+        z = 90
+        self.server.send(f"fill 9 {GROUND} {z - 1} {10 + 2 * len(pies)} {GROUND + 5} {z - 1} spruce_planks")
+        for i, pie in enumerate(pies):
+            self.sill(10 + 2 * i, GROUND + 1, z, self.pie(pie, ticks=COOLING_TICKS, cooled=True))
+            self.sill(10 + 2 * i, GROUND + 3, z, self.pie(pie, taken=1 + i % 3, ticks=COOLING_TICKS, cooled=True, gifts=["minecraft:salmon"]))
+        self.join("Baker", mods=files)
+        game = self.games[0]
+        x, y = 10, GROUND + 1
+        self.server.ask("clear Baker", f"setblock {x} {y} {z} air")
+        self.sill(x, y, z)
+        self.tp(x + 0.5, GROUND, z + 2.2, 180, 21)
+        self.hold(pies[0])
+        game.click()
+        self.check(f"{pies[0]} goes on the windowsill", wait_until(lambda: f'"{pies[0]}"' in self.block(x, y, z), 10) and pies[0] not in self.inventory(), self.block(x, y, z))
+        self.server.ask("gamemode spectator Baker")
+        time.sleep(1)
+        game.key("F1")
+        for i in range(0, len(pies), 4):
+            self.tp(13.5 + 2 * i, GROUND + 2.6, z + 4.2, 180, 30)
+            game.shot(f"add-ons-{i // 4 + 1}")
+        self.leave()
 
     # ---- Playing ----
 

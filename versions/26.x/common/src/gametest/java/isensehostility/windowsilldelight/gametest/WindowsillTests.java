@@ -5,11 +5,15 @@ import isensehostility.windowsilldelight.StealPieGoal;
 import isensehostility.windowsilldelight.WindowsillBlock;
 import isensehostility.windowsilldelight.WindowsillBlockEntity;
 import isensehostility.windowsilldelight.WindowsillDelight;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -72,6 +76,7 @@ final class WindowsillTests {
         registry.accept("fox_waits_after_a_restart", WindowsillTests::foxWaitsAfterARestart);
         registry.accept("every_wood_works", WindowsillTests::everyWoodWorks);
         registry.accept("every_gift_roll_gives_something", WindowsillTests::everyGiftRollGivesSomething);
+        registry.accept("snow_fox_brings_other_gifts", WindowsillTests::snowFoxBringsOtherGifts);
         registry.accept("milestones_are_noticed", WindowsillTests::milestonesAreNoticed);
     }
 
@@ -341,16 +346,36 @@ final class WindowsillTests {
     // ---- Data ----
 
     private static void everyGiftRollGivesSomething(GameTestHelper helper) {
+        rollGifts(helper, spawnFox(helper));
+        helper.succeed();
+    }
+
+    private static void snowFoxBringsOtherGifts(GameTestHelper helper) {
+        Set<Item> fromTheForest = Set.of(Items.SWEET_BERRIES, Items.POPPY, Items.GLOW_BERRIES);
+        Set<Item> fromTheSnow = Set.of(Items.SNOWBALL, Items.SALMON, Items.FERN);
         Fox fox = spawnFox(helper);
+        Set<Item> gifts = rollGifts(helper, fox);
+        helper.assertTrue(gifts.containsAll(fromTheForest) && Collections.disjoint(gifts, fromTheSnow), "A red fox should not bring " + gifts);
+        fox.setComponent(DataComponents.FOX_VARIANT, Fox.Variant.SNOW);
+        gifts = rollGifts(helper, fox);
+        helper.assertTrue(gifts.containsAll(fromTheSnow) && Collections.disjoint(gifts, fromTheForest), "A snow fox should not bring " + gifts);
+        helper.succeed();
+    }
+
+    /** Everything this fox brings. There are so many rolls that even an emerald is practically always among them. */
+    private static Set<Item> rollGifts(GameTestHelper helper, Fox fox) {
         LootParams params = new LootParams.Builder(helper.getLevel())
                 .withParameter(LootContextParams.ORIGIN, fox.position())
                 .withParameter(LootContextParams.THIS_ENTITY, fox)
                 .create(LootContextParamSets.GIFT);
-        for (int i = 0; i < 200; i++) {
+        Set<Item> found = new HashSet<>();
+        for (int i = 0; i < 1000; i++) {
             List<ItemStack> gifts = helper.getLevel().getServer().reloadableRegistries().getLootTable(WindowsillDelight.FOX_GIFT).getRandomItems(params);
             helper.assertTrue(gifts.size() == 1 && !gifts.getFirst().isEmpty(), "Every roll should give one gift");
+            found.add(gifts.getFirst().getItem());
         }
-        helper.succeed();
+        helper.assertTrue(found.contains(Items.EMERALD) && found.size() == 8, "Every fox should bring eight kinds of gifts, but got " + found);
+        return found;
     }
 
     private static void milestonesAreNoticed(GameTestHelper helper) {
