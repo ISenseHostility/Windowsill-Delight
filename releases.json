@@ -42,11 +42,24 @@
     }
   },
   "1.4.0": {
-    "status": "publishing",
+    "status": "published",
     "commit": "cf06ffa",
     "runs": [
       52914671240
     ],
-    "files": {}
+    "files": {
+      "1.20.1-fabric": 10760827,
+      "1.20.1-forge": 10760828,
+      "1.21.1-fabric": 10760829,
+      "1.21.1-neoforge": 10760830,
+      "26.1.2-fabric": 10760831,
+      "26.1.2-neoforge": 10760832,
+      "26.2-fabric": 10760833,
+      "26.2-neoforge": 10760834,
+      "26.3-fabric": 10760835,
+      "26.3-neoforge": 10760836,
+      "26.4.1-fabric": 10760837,
+      "26.4.1-neoforge": 10760838
+    }
   }
 }
