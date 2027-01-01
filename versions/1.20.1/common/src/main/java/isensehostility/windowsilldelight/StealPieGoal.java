@@ -156,9 +156,13 @@ public class StealPieGoal extends Goal {
 
     private void runAwayFrom(Vec3 pie) {
         fox.getNavigation().stop();
-        // Between walls, there may be nothing that far away. Then any step away from the pie is better than none.
         Path path = findWayOut(pie, 16, 7, SAFE_DISTANCE);
+        // Between walls, most of those spots are out of reach, so look closer by.
+        for (int i = 0; i < 5 && path == null; i++) {
+            path = findWayOut(pie, 8, 2, SAFE_DISTANCE);
+        }
         if (path == null) {
+            // Any step away from the pie is better than none.
             path = findWayOut(pie, 8, 2, fox.position().distanceTo(pie));
         }
         if (path != null) {
@@ -241,7 +245,7 @@ public class StealPieGoal extends Goal {
         addSpotsBelow(spots, front, 3);
         addSpotsBelow(spots, front.relative(facing.getClockWise()), 3);
         addSpotsBelow(spots, front.relative(facing.getCounterClockWise()), 3);
-        return fox.getNavigation().createPath(spots, 0);
+        return PathFinding.toOneOf(spots, fox.getNavigation());
     }
 
     /** Stops at the ground, so that a pie does not tempt foxes in a cave underneath. */

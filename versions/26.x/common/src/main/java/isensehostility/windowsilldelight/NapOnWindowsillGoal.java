@@ -158,7 +158,7 @@ public class NapOnWindowsillGoal extends Goal {
         if (sills.isEmpty()) {
             return false;
         }
-        path = cat.getNavigation().createPath(sills.keySet(), 0);
+        path = PathFinding.toOneOf(sills.keySet(), cat.getNavigation());
         if (path == null || !path.canReach()) {
             return false;
         }

@@ -76,6 +76,7 @@ public class WindowsillTests {
         add(tests, "defaultBatch", "foxDropsWhatItWasDoing", 100, WindowsillTests::foxDropsWhatItWasDoing);
         add(tests, "defaultBatch", "foxCannotReachThroughGlass", 800, WindowsillTests::foxCannotReachThroughGlass);
         add(tests, "defaultBatch", "foxInCaveBelowIsNotTempted", 800, WindowsillTests::foxInCaveBelowIsNotTempted);
+        add(tests, "defaultBatch", "foxOnAWalkIsNotConfused", 100, WindowsillTests::foxOnAWalkIsNotConfused);
         add(tests, "defaultBatch", "tameDogGuardsPie", 800, WindowsillTests::tameDogGuardsPie);
         add(tests, "defaultBatch", "standingPlayerGuardsPie", 800, WindowsillTests::standingPlayerGuardsPie);
         add(tests, "defaultBatch", "scaredFoxIsNotTempted", 100, WindowsillTests::scaredFoxIsNotTempted);
@@ -272,6 +273,29 @@ public class WindowsillTests {
         Fox fox = helper.spawn(EntityType.FOX, new BlockPos(6, 0, 5));
         helper.onEachTick(() -> helper.assertTrue(!StealPieGoal.of(fox).isAfter(sill.getBlockPos()), "Should not be after a pie it cannot reach"));
         helper.runAfterDelay(300, helper::succeed);
+    }
+
+    /** The first time leaves the fox with a path and a destination that have nothing to do with each other. */
+    private static void foxOnAWalkIsNotConfused(GameTestHelper helper) {
+        WindowsillBlockEntity sill = placeSill(helper, SILL);
+        for (Direction direction : Direction.values()) {
+            helper.setBlock(SILL.relative(direction), Blocks.GLASS);
+        }
+        helper.setBlock(SILL.south().below(), Blocks.GLASS);
+        helper.setBlock(SILL.south().east().below(), Blocks.GLASS);
+        helper.setBlock(SILL.south().west().below(), Blocks.GLASS);
+        helper.setBlock(SILL.south().east(), Blocks.GLASS);
+        helper.setBlock(SILL.south().west(), Blocks.GLASS);
+        putPie(helper, sill, 0);
+        Fox fox = spawnFox(helper);
+        helper.runAfterDelay(5, () -> {
+            BlockPos corner = helper.absolutePos(new BlockPos(11, 2, 11));
+            helper.assertTrue(fox.getNavigation().moveTo(corner.getX(), corner.getY(), corner.getZ(), 1.0), "Should be able to walk to the corner");
+            for (int i = 0; i < 2; i++) {
+                helper.assertFalse(StealPieGoal.of(fox).tempt(sill), "Should not be after a pie behind glass");
+            }
+            helper.succeed();
+        });
     }
 
     private static void tameDogGuardsPie(GameTestHelper helper) {
