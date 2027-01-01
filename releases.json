@@ -63,11 +63,24 @@
     }
   },
   "1.5.0": {
-    "status": "publishing",
+    "status": "published",
     "commit": "ced86a3",
     "runs": [
       53123042140
     ],
-    "files": {}
+    "files": {
+      "1.20.1-fabric": 10793895,
+      "1.20.1-forge": 10793896,
+      "1.21.1-fabric": 10793898,
+      "1.21.1-neoforge": 10793899,
+      "26.1.2-fabric": 10793900,
+      "26.1.2-neoforge": 10793901,
+      "26.2-fabric": 10793902,
+      "26.2-neoforge": 10793903,
+      "26.3-fabric": 10793904,
+      "26.3-neoforge": 10793905,
+      "26.4.1-fabric": 10793906,
+      "26.4.1-neoforge": 10793907
+    }
   }
 }
