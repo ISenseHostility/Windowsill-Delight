@@ -61,6 +61,10 @@ A small [Farmer's Delight](https://www.curseforge.com/minecraft/mc-mods/farmers-
 
 A cooled slice says in its tooltip which effects it gives, and for how long.
 
+### Cats
+
+A tame cat likes to nap on an empty windowsill. It hops up by itself when it is not sitting and you are around, as long as the windowsill is at most one block above the floor in front of it. Want the windowsill back? Use a pie on the edge of the shelf, and the cat makes room.
+
 ### Pies from other add-ons
 
 Next to the pies of Farmer's Delight, you can cool the pies, tarts and cheesecakes of these add-ons. You don't need any of them.

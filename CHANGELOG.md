@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.5.0
+
+**Cats**
+
+- Your tame cats now like to nap on an empty windowsill, like they do on chests and beds. They hop up by themselves when they are not sitting and you are around.
+- Put a pie down below a napping cat, and it makes room. Cats leave windowsills with a pie or a gift alone, and never touch the food.
+
+**Foxes**
+
+- A fox always runs off with its slice now. Between walls or fences, it sometimes stayed right next to the pie.
+
 ## 1.4.0
 
 **Pies from other add-ons**
