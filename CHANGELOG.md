@@ -10,6 +10,7 @@
 **Foxes**
 
 - A fox always runs off with its slice now. Between walls or fences, it sometimes stayed right next to the pie.
+- A fox on a walk no longer stops now and then for a pie that it cannot get to.
 
 ## 1.4.0
 
