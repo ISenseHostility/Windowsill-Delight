@@ -39,6 +39,8 @@ public class StealPieGoal extends Goal {
     private static final double SNEAK_DISTANCE = 6.0;
     private static final double REACH = 1.7;
     private static final double LONGEST_REACH = 2.5;
+    /** A fox with a slice does not feel safe any closer to the pie than this. */
+    private static final double SAFE_DISTANCE = 4.0;
     private static final int GIVE_UP_AFTER = 600;
     /** The same distance at which foxes start to run from players. */
     private static final double PLAYER_FEAR_RADIUS = 16.0;
@@ -154,20 +156,45 @@ public class StealPieGoal extends Goal {
 
     private void runAwayFrom(Vec3 pie) {
         fox.getNavigation().stop();
+        // Between walls, there may be nothing that far away. Then any step away from the pie is better than none.
+        Path path = findWayOut(pie, 16, 7, SAFE_DISTANCE);
+        if (path == null) {
+            path = findWayOut(pie, 8, 2, fox.position().distanceTo(pie));
+        }
+        if (path != null) {
+            fox.getNavigation().moveTo(path, RUN_SPEED);
+        }
+    }
+
+    /** The path that ends the farthest from the pie, or null if none of them gets far enough away from it. */
+    @Nullable
+    private Path findWayOut(Vec3 pie, int radius, int height, double atLeast) {
         // Each try picks one random spot, which may well be close by or unreachable.
         List<Vec3> spots = new ArrayList<>();
         for (int i = 0; i < 10; i++) {
-            Vec3 spot = DefaultRandomPos.getPosAway(fox, 16, 7, pie);
+            Vec3 spot = DefaultRandomPos.getPosAway(fox, radius, height, pie);
             if (spot != null) {
                 spots.add(spot);
             }
         }
         spots.sort(Comparator.comparingDouble((Vec3 spot) -> spot.distanceToSqr(pie)).reversed());
+        Path farthest = null;
+        double distance = atLeast * atLeast;
         for (Vec3 spot : spots) {
-            if (fox.getNavigation().moveTo(spot.x, spot.y, spot.z, RUN_SPEED)) {
-                return;
+            if (spot.distanceToSqr(pie) <= distance) {
+                break;
+            }
+            // A path to a spot that it cannot reach ends somewhere on the way.
+            Path path = fox.getNavigation().createPath(spot.x, spot.y, spot.z, 0);
+            if (path != null && path.getEndNode() != null) {
+                double end = Vec3.atBottomCenterOf(path.getEndNode().asBlockPos()).distanceToSqr(pie);
+                if (end > distance) {
+                    farthest = path;
+                    distance = end;
+                }
             }
         }
+        return farthest;
     }
 
     /**

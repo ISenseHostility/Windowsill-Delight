@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:function",
+  "function": "windowsilldelight:fox_always_runs_off",
+  "environment": "minecraft:default",
+  "structure": "windowsilldelight:yard",
+  "max_ticks": 100
+}

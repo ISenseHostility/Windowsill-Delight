@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:function",
+  "function": "windowsilldelight:cat_leaves_pies_and_strangers_alone",
+  "environment": "minecraft:default",
+  "structure": "windowsilldelight:yard",
+  "max_ticks": 1000
+}

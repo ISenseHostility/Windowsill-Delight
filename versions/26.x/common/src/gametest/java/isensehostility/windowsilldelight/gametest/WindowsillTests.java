@@ -26,8 +26,11 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.animal.feline.Cat;
 import net.minecraft.world.entity.animal.fox.Fox;
 import net.minecraft.world.entity.animal.wolf.Wolf;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -46,6 +49,8 @@ import net.minecraft.world.phys.Vec3;
 
 final class WindowsillTests {
     // The names of these constants depend on the version.
+    private static final EntityType<ArmorStand> ARMOR_STAND = entityType("armor_stand");
+    private static final EntityType<Cat> CAT = entityType("cat");
     private static final EntityType<Fox> FOX = entityType("fox");
     private static final EntityType<Wolf> WOLF = entityType("wolf");
     private static final EntityType<ItemEntity> ITEM = entityType("item");
@@ -64,6 +69,7 @@ final class WindowsillTests {
         registry.accept("fox_reaches_higher_sill", WindowsillTests::foxReachesHigherSill);
         registry.accept("fox_leaves_what_it_carried", WindowsillTests::foxLeavesWhatItCarried);
         registry.accept("fox_stretches_from_the_corner", WindowsillTests::foxStretchesFromTheCorner);
+        registry.accept("fox_always_runs_off", WindowsillTests::foxAlwaysRunsOff);
         registry.accept("fox_drops_what_it_was_doing", WindowsillTests::foxDropsWhatItWasDoing);
         registry.accept("fox_cannot_reach_through_glass", WindowsillTests::foxCannotReachThroughGlass);
         registry.accept("fox_in_cave_below_is_not_tempted", WindowsillTests::foxInCaveBelowIsNotTempted);
@@ -74,6 +80,9 @@ final class WindowsillTests {
         registry.accept("cooled_pie_does_not_smell", WindowsillTests::cooledPieDoesNotSmell);
         registry.accept("respects_mob_griefing", WindowsillTests::respectsMobGriefing);
         registry.accept("fox_waits_after_a_restart", WindowsillTests::foxWaitsAfterARestart);
+        registry.accept("cat_naps_on_empty_windowsill", WindowsillTests::catNapsOnEmptyWindowsill);
+        registry.accept("cat_naps_on_low_windowsill", WindowsillTests::catNapsOnLowWindowsill);
+        registry.accept("cat_leaves_pies_and_strangers_alone", WindowsillTests::catLeavesPiesAndStrangersAlone);
         registry.accept("every_wood_works", WindowsillTests::everyWoodWorks);
         registry.accept("every_gift_roll_gives_something", WindowsillTests::everyGiftRollGivesSomething);
         registry.accept("snow_fox_brings_other_gifts", WindowsillTests::snowFoxBringsOtherGifts);
@@ -208,6 +217,31 @@ final class WindowsillTests {
         });
     }
 
+    /** There are walls around this yard, and a fox does not always find a good spot at first. */
+    private static void foxAlwaysRunsOff(GameTestHelper helper) {
+        WindowsillBlockEntity sill = placeSill(helper, SILL);
+        Fox fox = spawnFox(helper);
+        helper.runAfterDelay(5, () -> {
+            Vec3 pie = Vec3.atCenterOf(sill.getBlockPos());
+            fox.setPos(pie.x + 1.4, fox.getY(), pie.z + 1.4);
+            StealPieGoal goal = StealPieGoal.of(fox);
+            for (int i = 0; i < 100; i++) {
+                putPie(helper, sill, 0);
+                helper.assertTrue(goal.tempt(sill), "Should be tempted");
+                goal.start();
+                goal.tick();
+                helper.assertTrue(sill.slicesLeft() == 3, "Should reach the pie");
+                helper.assertTrue(goal.canContinueToUse(), "Should run off, but stayed after theft " + i);
+                Vec3 end = Vec3.atBottomCenterOf(fox.getNavigation().getPath().getEndNode().asBlockPos());
+                helper.assertTrue(end.distanceTo(pie) > 4, "Should run away from the pie after theft " + i);
+                goal.stop();
+                sill.takeGifts();
+                fox.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+            }
+            helper.succeed();
+        });
+    }
+
     private static void foxCannotReachThroughGlass(GameTestHelper helper) {
         WindowsillBlockEntity sill = placeSill(helper, SILL);
         for (Direction direction : Direction.values()) {
@@ -312,6 +346,49 @@ final class WindowsillTests {
             helper.assertTrue(sill.slicesLeft() == 4, "Foxes should respect mobGriefing");
             helper.succeed();
         });
+    }
+
+    // ---- Cats ----
+
+    private static void catNapsOnEmptyWindowsill(GameTestHelper helper) {
+        catNapsOn(helper, SILL);
+    }
+
+    private static void catNapsOnLowWindowsill(GameTestHelper helper) {
+        catNapsOn(helper, SILL.below());
+    }
+
+    private static void catNapsOn(GameTestHelper helper, BlockPos pos) {
+        WindowsillBlockEntity sill = placeSill(helper, pos);
+        Cat cat = spawnCat(helper);
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(cat.isLying() && cat.blockPosition().equals(sill.getBlockPos()), "Cat should nap on the windowsill"))
+                .thenExecute(() -> {
+                    // Somebody who stands right in front of it, like a player who leans on it.
+                    BlockPos front = new BlockPos(pos.getX(), 1, pos.getZ() + 1);
+                    helper.spawn(ARMOR_STAND, front).setPos(Vec3.atBottomCenterOf(helper.absolutePos(front)).add(0.0, 0.0, -0.3));
+                })
+                .thenIdle(200)
+                .thenExecute(() -> {
+                    helper.assertTrue(cat.isLying() && cat.blockPosition().equals(sill.getBlockPos()), "Cat should keep napping");
+                    putPie(helper, sill, 0);
+                })
+                .thenIdle(40)
+                .thenExecute(() -> helper.assertTrue(!cat.isLying() && !cat.blockPosition().equals(sill.getBlockPos()), "Cat should make room for a pie"))
+                .thenExecute(() -> helper.assertTrue(sill.isSteaming() && sill.slicesLeft() == 4, "Cats do not eat pie"))
+                .thenSucceed();
+    }
+
+    private static void catLeavesPiesAndStrangersAlone(GameTestHelper helper) {
+        WindowsillBlockEntity sill = placeSill(helper, SILL);
+        putPie(helper, sill, 0);
+        Cat cat = spawnCat(helper);
+        helper.onEachTick(() -> helper.assertTrue(!cat.blockPosition().equals(sill.getBlockPos()), "Cat should not sit on a pie"));
+        helper.runAfterDelay(450, () -> {
+            sill.takeBackPie();
+            cat.setTame(false, false);
+        });
+        helper.runAfterDelay(900, helper::succeed);
     }
 
     // ---- Woods ----
@@ -468,6 +545,22 @@ final class WindowsillTests {
         Fox fox = helper.spawn(FOX, new BlockPos(6, 1, 9));
         fox.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
         return fox;
+    }
+
+    /** A tame cat only walks around while its owner is near. This owner is not really in the world, so that foxes do not see it. */
+    private static Cat spawnCat(GameTestHelper helper) {
+        Player owner = player(helper, ItemStack.EMPTY);
+        Cat cat = new Cat(CAT, helper.getLevel()) {
+            @Override
+            public LivingEntity getOwner() {
+                return owner;
+            }
+        };
+        cat.setTame(true, false);
+        cat.setPersistenceRequired();
+        cat.setPos(Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(6, 1, 6))));
+        helper.getLevel().addFreshEntity(cat);
+        return cat;
     }
 
     private static Player player(GameTestHelper helper, ItemStack held) {

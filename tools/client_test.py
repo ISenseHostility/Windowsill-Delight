@@ -191,6 +191,7 @@ class ClientCase(Case):
             game = self.games[0]
             self.play_like_a_player(game)
             self.foxes(game)
+            self.cat(game)
             self.look_around(game)
             self.items(game)
             self.advancements(game)
@@ -278,6 +279,8 @@ class ClientCase(Case):
         shots = [game.shot(f"steam-{i}") for i in range(8)]
         self.check("a warm pie steams", max(difference(shots[0], s, box) for s in shots[1:]) > 0.05)
         self.sill(10, GROUND + 1, 60, self.pie(ticks=COOLING_TICKS, cooled=True), wood="birch")
+        # The first windowsill dropped its pie, and that moves too.
+        self.server.ask("kill @e[type=item]")
         time.sleep(6)
         shots = [game.shot("no-steam") for _ in range(4)]
         self.check("a cooled pie does not steam", max(difference(shots[0], s, box) for s in shots[1:]) < 0.05)
@@ -372,8 +375,11 @@ class ClientCase(Case):
         self.server.ask("clear Baker")
         self.hold("minecraft:iron_axe")
         self.tp(x + 0.5, GROUND, z + 1.6, 180, 24)
-        game.click(1, 2.5)
-        self.check("an axe breaks the windowsill", wait_until(lambda: not on_sill(), 10), on_sill())
+        # Not any longer than it takes, or the axe also breaks the wall behind it and the drops fly out of the house.
+        game.do("mousedown", 1)
+        broken = wait_until(lambda: not on_sill(), 15, 0.05)
+        game.do("mouseup", 1)
+        self.check("an axe breaks the windowsill", broken, on_sill())
         self.tp(x + 0.5, GROUND, z + 0.8)
         self.check("the windowsill and its slices can be picked up", wait_until(
             lambda: (i := self.inventory()) and "windowsilldelight:oak_windowsill" in i and "apple_pie_slice" in i, 15), self.inventory())
@@ -406,6 +412,39 @@ class ClientCase(Case):
         game.do("keyup", "Shift_L")
         self.check("a fox steals from a player who sneaks", stolen and "Items" in stolen, stolen)
         self.server.ask("kill @e[type=fox]")
+
+    def cat_on_sill(self, x, z):
+        """Whether there is a cat on the windowsill of a pen."""
+        return "data:" in self.server.ask(f"execute positioned {x + 0.5} {GROUND + 1.125} {z + 0.5} run data get entity @e[type=cat,distance=..0.45,limit=1] Pos")
+
+    def cat(self, game):
+        """A cat takes a nap, and makes room when the player puts down a pie."""
+        x, y, z = 80, GROUND + 1, 20
+        self.server.ask("clear Baker", "effect clear Baker")
+        # A tame cat does nothing by itself unless its owner is there.
+        owner = re.search(r"\[I; ?[-\d, ]+\]", self.server.ask("data get entity Baker UUID"))[0]
+        self.pen(x, z, "")
+        # The player goes first, or the cat teleports to where its owner was. Not in its way, because animals push players around.
+        self.tp(x + 3.5, GROUND, z + 3.5, 135, 15)
+        self.server.ask("kill @e[type=fox]", f"summon cat {x} {GROUND} {z + 6} {{Tags:[\"pen{x}\"],Owner:{owner},PersistenceRequired:1b}}")
+        self.check("a cat naps next to a player", wait_until(lambda: self.cat_on_sill(x, z), 120))
+        self.tp(x + 0.5, GROUND, z + 3, 180, 25)
+        time.sleep(3)
+        game.shot("cat-front")
+        self.tp(x + 2.5, GROUND, z + 1.5, 115, 20)
+        game.shot("cat-side")
+        self.tp(x + 0.5, GROUND, z + 1.3, 180, 45)
+        time.sleep(6)
+        self.check("a cat keeps napping while a player leans on the windowsill", self.cat_on_sill(x, z))
+        # The middle of the edge of the shelf. Any higher is a click on the cat, which tells it to sit.
+        self.tp(x + 0.5, GROUND, z + 2.2, 180, 23.8)
+        self.hold("farmersdelight:apple_pie")
+        game.click()
+        self.check("a pie goes below a cat", wait_until(lambda: "farmersdelight:apple_pie" in self.block(x, y, z), 10), self.block(x, y, z))
+        time.sleep(1)
+        game.shot("cat-wakes-up")
+        self.check("the cat gets off the pie", wait_until(lambda: not self.cat_on_sill(x, z), 20))
+        self.server.ask("kill @e[type=cat]", "clear Baker")
 
     # ---- Items ----
 

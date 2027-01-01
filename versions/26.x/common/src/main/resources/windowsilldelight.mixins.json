@@ -4,6 +4,7 @@
   "package": "isensehostility.windowsilldelight.mixin",
   "compatibilityLevel": "JAVA_25",
   "mixins": [
+    "CatMixin",
     "ConsumableMixin",
     "FoxAccessor",
     "FoxMixin"
