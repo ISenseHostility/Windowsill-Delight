@@ -5,16 +5,19 @@ import com.mojang.math.Axis;
 import isensehostility.windowsilldelight.WindowsillBlock;
 import isensehostility.windowsilldelight.WindowsillBlockEntity;
 import java.util.List;
+import net.minecraft.client.renderer.ItemBlockRenderTypes;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.block.BlockRenderDispatcher;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.entity.ItemRenderer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 
-/** Draws the pie on the shelf, and gifts in the gaps where slices were stolen. */
+/** Draws the pie on the shelf, and gifts in the gaps where slices were stolen. Or a flower pot. */
 public class WindowsillRenderer implements BlockEntityRenderer<WindowsillBlockEntity> {
     /** Top of the cloth in the block model. */
     private static final float SHELF_HEIGHT = 2.1F / 16.0F;
@@ -37,6 +40,14 @@ public class WindowsillRenderer implements BlockEntityRenderer<WindowsillBlockEn
         BlockState pie = sill.pieState();
         if (pie != null) {
             blockRenderer.renderSingleBlock(pie, pose, buffers, light, overlay);
+        }
+
+        BlockState pot = sill.potState();
+        if (pot != null && sill.getLevel() != null) {
+            // Like a block that a piston moves. Then the plant has the same light and colours as in any other flower pot.
+            BlockPos pos = sill.getBlockPos();
+            blockRenderer.getModelRenderer().tesselateBlock(sill.getLevel(), blockRenderer.getBlockModel(pot), pot, pos, pose,
+                    buffers.getBuffer(ItemBlockRenderTypes.getMovingBlockRenderType(pot)), false, RandomSource.create(), pot.getSeed(pos), overlay);
         }
 
         // From here on, south is always away from the window.

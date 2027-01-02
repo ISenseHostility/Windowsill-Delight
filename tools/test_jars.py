@@ -147,6 +147,10 @@ class Case:
         data = f"Pie:{self.dialect.item(pie)},SlicesTaken:{taken},CoolingTicks:{ticks},Cooled:{int(cooled)}b"
         return data + ("" if not gifts else ",Items:[" + ",".join(self.dialect.item(g, slot=i) for i, g in enumerate(gifts)) + "]")
 
+    def flower_pot(self, plant="minecraft:poppy"):
+        """Saved data of a windowsill with a flower pot on it."""
+        return f"Pot:{self.dialect.item('minecraft:flower_pot')}" + (f",Plant:{self.dialect.item(plant)}" if plant else "")
+
     def block(self, x, y, z, path=""):
         answer = self.server.ask(f"data get block {x} {y} {z} {path}".rstrip())
         found = re.search(r"has the following (?:block|entity) data: (.*)", answer)
@@ -273,8 +277,10 @@ class Case:
 
         self.pen(176, 20, self.pie(ticks=190), ",Type:\"snow\"")
 
+        self.sill(16, GROUND, 40, self.flower_pot())
         self.all_pies_and_woods()
         self.breaking()
+        self.without_block_drops()
         self.comparator()
 
         self.theft(pens["a fox"], 20, "a fox", never=FROM_THE_SNOW)
@@ -288,6 +294,7 @@ class Case:
 
         server.ask("save-all flush")
         self.before_restart = self.saved()
+        self.pot_before_restart = self.block(16, GROUND, 40)
         self.stop()
         self.check_log("2-new-jar")
 
@@ -326,6 +333,25 @@ class Case:
                     return cooled and {k: v for k, v in counts.items() if not k.endswith(("dirt", "grass_block", "seeds"))} == expected
                 self.check(f"a windowsill with {'a warm' if j == 0 else 'a cooled half'} pie that is {way} drops everything", wait_until(everything, 20), self.drops(x, GROUND, z))
 
+        x, z = 60, 60
+        self.sill(x, GROUND, z, self.flower_pot("minecraft:cactus"), "birch")
+        self.server.send(f"setblock {x} {GROUND} {z} air destroy")
+        expected = {"windowsilldelight:birch_windowsill": 1, "minecraft:flower_pot": 1, "minecraft:cactus": 1}
+        self.check("a windowsill with a flower pot drops everything", wait_until(lambda: self.drops(x, GROUND, z)[0] == expected, 20), self.drops(x, GROUND, z))
+        self.server.ask("kill @e[type=item]")
+
+    def without_block_drops(self):
+        """Blocks may not drop themselves then, but what is on a windowsill is no block."""
+        rule = self.dialect.rule("doTileDrops", "block_drops")
+        x, z = 60, 80
+        self.server.send(f"gamerule {rule} false")
+        self.sill(x, GROUND, z, self.pie(taken=1, ticks=10, gifts=["minecraft:emerald"]))
+        self.server.send(f"setblock {x} {GROUND} {z} air destroy")
+        expected = {"farmersdelight:apple_pie_slice": 3, "minecraft:emerald": 1}
+        found = wait_until(lambda: self.drops(x, GROUND, z)[0] == expected, 20)
+        self.check("nothing on a windowsill gets lost when blocks drop nothing", found, self.drops(x, GROUND, z))
+        self.server.ask(f"gamerule {rule} true", "kill @e[type=item]")
+
     def comparator(self):
         self.server.send(f"fill 59 {GROUND - 1} 60 62 {GROUND - 1} 62 stone")
         self.sill(60, GROUND, 61, self.pie(ticks=0))
@@ -346,6 +372,9 @@ class Case:
         self.compare("a restart", {k: v for k, v in self.before_restart.items() if k in ("a cooled pie", "a chest")}, self.saved())
         half = self.block(0, GROUND, 40)
         self.check("gifts and slices are the same after a restart", Dialect.number("SlicesTaken", half) == 2 and "minecraft:emerald" in half and "minecraft:egg" in half, half)
+
+        pot = self.block(16, GROUND, 40)
+        self.check("a flower pot is the same after a restart", "minecraft:flower_pot" in pot and "minecraft:poppy" in pot and pot == self.pot_before_restart, pot)
 
         self.pen(48, 20, self.pie(ticks=0))
         cooled = wait_until(lambda: Dialect.flag("Cooled", d := self.block(48, GROUND + 1, 20)) and d, 60)

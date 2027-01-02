@@ -5,9 +5,11 @@ import isensehostility.windowsilldelight.WindowsillBlock;
 import isensehostility.windowsilldelight.WindowsillBlockEntity;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.block.BlockModelRenderState;
 import net.minecraft.client.renderer.block.BlockModelResolver;
+import net.minecraft.client.renderer.block.MovingBlockRenderState;
 import net.minecraft.client.renderer.block.model.BlockDisplayContext;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
@@ -26,7 +28,7 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.jspecify.annotations.Nullable;
 
-/** Draws the pie on the shelf, and gifts in the gaps where slices were stolen. */
+/** Draws the pie on the shelf, and gifts in the gaps where slices were stolen. Or a flower pot. */
 public class WindowsillRenderer implements BlockEntityRenderer<WindowsillBlockEntity, WindowsillRenderer.State> {
     private static final BlockDisplayContext PIE_DISPLAY = BlockDisplayContext.create();
     /** Top of the cloth in the block model. */
@@ -59,6 +61,19 @@ public class WindowsillRenderer implements BlockEntityRenderer<WindowsillBlockEn
             blockModels.update(state.pie, pie, PIE_DISPLAY);
         }
 
+        state.pot = null;
+        BlockState pot = sill.potState();
+        if (pot != null && sill.getLevel() instanceof ClientLevel level) {
+            // Like a block that a piston moves. Then the plant has the same light and colours as in any other flower pot.
+            state.pot = new MovingBlockRenderState();
+            state.pot.randomSeedPos = sill.getBlockPos();
+            state.pot.blockPos = sill.getBlockPos();
+            state.pot.blockState = pot;
+            state.pot.biome = level.getBiome(sill.getBlockPos());
+            state.pot.cardinalLighting = level.cardinalLighting();
+            state.pot.lightEngine = level.getLightEngine();
+        }
+
         state.gifts.clear();
         for (ItemStack gift : sill.gifts()) {
             ItemStackRenderState item = new ItemStackRenderState();
@@ -73,6 +88,10 @@ public class WindowsillRenderer implements BlockEntityRenderer<WindowsillBlockEn
         pose.translate(0.0F, SHELF_HEIGHT, 0.0F);
         if (!state.pie.isEmpty()) {
             state.pie.submit(pose, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, 0);
+        }
+
+        if (state.pot != null) {
+            MovingBlocks.submit(state.pot, pose, collector);
         }
 
         // From here on, south is always away from the window.
@@ -97,6 +116,8 @@ public class WindowsillRenderer implements BlockEntityRenderer<WindowsillBlockEn
 
     public static class State extends BlockEntityRenderState {
         private final BlockModelRenderState pie = new BlockModelRenderState();
+        @Nullable
+        private MovingBlockRenderState pot;
         private final List<ItemStackRenderState> gifts = new ArrayList<>();
         private Direction facing = Direction.NORTH;
     }

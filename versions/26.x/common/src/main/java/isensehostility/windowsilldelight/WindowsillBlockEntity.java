@@ -45,6 +45,9 @@ public class WindowsillBlockEntity extends SyncedBlockEntity {
     private int coolingTicks;
     private boolean cooled;
     private NonNullList<ItemStack> gifts = NonNullList.withSize(GIFT_SLOTS, ItemStack.EMPTY);
+    /** A flower pot, which needs the shelf for itself, and the plant in it. */
+    private ItemStack pot = ItemStack.EMPTY;
+    private ItemStack plant = ItemStack.EMPTY;
 
     /** The value of {@link #coolingTicks} at which the smell reaches the next fox. Not saved. */
     private int nextSniff = FIRST_SNIFF_DELAY;
@@ -69,7 +72,15 @@ public class WindowsillBlockEntity extends SyncedBlockEntity {
     }
 
     public boolean isEmpty() {
-        return !hasPie() && !hasGifts();
+        return !hasPie() && !hasGifts() && !hasPot();
+    }
+
+    public boolean hasPot() {
+        return !pot.isEmpty();
+    }
+
+    public boolean hasPlant() {
+        return !plant.isEmpty();
     }
 
     public boolean isSteaming() {
@@ -87,6 +98,12 @@ public class WindowsillBlockEntity extends SyncedBlockEntity {
 
     public List<ItemStack> gifts() {
         return gifts;
+    }
+
+    /** The flower pot with its plant as a placed block. */
+    @Nullable
+    public BlockState potState() {
+        return hasPot() ? FlowerPots.with(plant).defaultBlockState() : null;
     }
 
     /** The pie as a placed block, for rendering. Its first slices are the ones facing away from the window. */
@@ -149,6 +166,30 @@ public class WindowsillBlockEntity extends SyncedBlockEntity {
         return stack;
     }
 
+    public void setPot(ItemStack stack) {
+        pot = stack;
+        contentsChanged();
+    }
+
+    public void setPlant(ItemStack stack) {
+        plant = stack;
+        contentsChanged();
+    }
+
+    /** The plant goes first, and then the flower pot. */
+    public ItemStack takePlantOrPot() {
+        ItemStack taken;
+        if (hasPlant()) {
+            taken = plant;
+            plant = ItemStack.EMPTY;
+        } else {
+            taken = pot;
+            pot = ItemStack.EMPTY;
+        }
+        contentsChanged();
+        return taken;
+    }
+
     public List<ItemStack> takeGifts() {
         List<ItemStack> taken = gifts.stream().filter(gift -> !gift.isEmpty()).toList();
         gifts = NonNullList.withSize(GIFT_SLOTS, ItemStack.EMPTY);
@@ -160,7 +201,7 @@ public class WindowsillBlockEntity extends SyncedBlockEntity {
     public void preRemoveSideEffects(BlockPos pos, BlockState state) {
         super.preRemoveSideEffects(pos, state);
         if (level != null) {
-            removeContents().forEach(stack -> Block.popResource(level, pos, stack));
+            removeContents().forEach(stack -> Drops.fallOut(level, pos, stack));
         }
     }
 
@@ -172,8 +213,16 @@ public class WindowsillBlockEntity extends SyncedBlockEntity {
         } else if (block != null) {
             contents.add(PieSlices.slice(block, cooled).copyWithCount(slicesLeft()));
         }
+        if (hasPot()) {
+            contents.add(pot);
+        }
+        if (hasPlant()) {
+            contents.add(plant);
+        }
         gifts.clear();
         clearPie();
+        pot = ItemStack.EMPTY;
+        plant = ItemStack.EMPTY;
         return contents;
     }
 
@@ -289,7 +338,7 @@ public class WindowsillBlockEntity extends SyncedBlockEntity {
                 return;
             }
         }
-        Block.popResource(level, worldPosition, gift);
+        Drops.fallOut(level, worldPosition, gift);
     }
 
     static boolean isCarryingFood(Fox fox) {
@@ -308,6 +357,12 @@ public class WindowsillBlockEntity extends SyncedBlockEntity {
             output.putBoolean("Cooled", cooled);
         }
         ContainerHelper.saveAllItems(output, gifts, false);
+        if (hasPot()) {
+            output.store("Pot", ItemStack.CODEC, pot);
+        }
+        if (hasPlant()) {
+            output.store("Plant", ItemStack.CODEC, plant);
+        }
     }
 
     @Override
@@ -319,6 +374,8 @@ public class WindowsillBlockEntity extends SyncedBlockEntity {
         cooled = input.getBooleanOr("Cooled", false);
         gifts = NonNullList.withSize(GIFT_SLOTS, ItemStack.EMPTY);
         ContainerHelper.loadAllItems(input, gifts);
+        pot = input.read("Pot", ItemStack.CODEC).orElse(ItemStack.EMPTY);
+        plant = input.read("Plant", ItemStack.CODEC).orElse(ItemStack.EMPTY);
         // A gift may have been left just before this was saved, and the next fox has to wait.
         nextSniff = Math.max(FIRST_SNIFF_DELAY, coolingTicks + (hasGifts() ? THEFT_COOLDOWN : SNIFF_INTERVAL));
     }

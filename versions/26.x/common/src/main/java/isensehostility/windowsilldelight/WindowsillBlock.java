@@ -9,6 +9,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.stats.Stats;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
@@ -38,14 +39,15 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jspecify.annotations.Nullable;
 import vectorwing.farmersdelight.common.utility.ItemUtils;
 
-/** A shelf that sits in front of a window. Holds one pie, and whatever foxes leave behind for it. */
+/** A shelf that sits in front of a window. Holds one pie, and whatever foxes leave behind for it, or a flower pot. */
 public class WindowsillBlock extends BaseEntityBlock {
     /** Points away from the window. */
     public static final EnumProperty<Direction> FACING = HorizontalDirectionalBlock.FACING;
-    /** Whether there is a pie or a gift on the shelf. */
+    /** Whether there is a pie, a gift or a flower pot on the shelf. */
     public static final BooleanProperty OCCUPIED = BooleanProperty.create("occupied");
 
     private static final VoxelShape PIE = Block.box(2, 2, 2, 14, 6, 14);
+    private static final VoxelShape POT = Block.box(5, 2, 5, 11, 8, 11);
     private static final VoxelShape[] SHELVES = {
             Block.box(0, 0, 0, 16, 2, 15), // south
             Block.box(1, 0, 0, 16, 2, 16), // west
@@ -77,12 +79,15 @@ public class WindowsillBlock extends BaseEntityBlock {
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         VoxelShape shelf = SHELVES[state.getValue(FACING).get2DDataValue()];
-        return state.getValue(OCCUPIED) ? Shapes.or(shelf, PIE) : shelf;
+        if (!state.getValue(OCCUPIED)) {
+            return shelf;
+        }
+        return Shapes.or(shelf, level.getBlockEntity(pos) instanceof WindowsillBlockEntity sill && sill.hasPot() ? POT : PIE);
     }
 
-    private static SoundEvent placeSound() {
-        // Looked up by name, because the constant depends on the version.
-        return BuiltInRegistries.SOUND_EVENT.getValue(Identifier.withDefaultNamespace("block.wool.place"));
+    private static SoundEvent placeSound(String material) {
+        // Looked up by name, because the constants depend on the version.
+        return BuiltInRegistries.SOUND_EVENT.getValue(Identifier.withDefaultNamespace("block." + material + ".place"));
     }
 
     @Override
@@ -91,7 +96,7 @@ public class WindowsillBlock extends BaseEntityBlock {
             if (sill.hasPie() && ItemUtils.isKnife(stack)) {
                 if (!level.isClientSide()) {
                     sill.noticeCooledSlice(player);
-                    Block.popResourceFromFace(level, pos, hit.getDirection() == Direction.DOWN ? Direction.UP : hit.getDirection(), sill.takeSlice());
+                    Drops.cutOff(level, pos, hit.getDirection() == Direction.DOWN ? Direction.UP : hit.getDirection(), sill.takeSlice());
                     level.playSound(null, pos, FarmersDelight.sliceSound(), SoundSource.PLAYERS, 0.8F, 0.8F);
                 }
                 return InteractionResult.SUCCESS;
@@ -99,7 +104,24 @@ public class WindowsillBlock extends BaseEntityBlock {
             if (sill.isEmpty() && PieSlices.isPie(stack)) {
                 if (!level.isClientSide()) {
                     sill.setPie(player.hasInfiniteMaterials() ? stack.copyWithCount(1) : stack.split(1));
-                    level.playSound(null, pos, placeSound(), SoundSource.BLOCKS, 1.0F, 0.8F);
+                    level.playSound(null, pos, placeSound("wool"), SoundSource.BLOCKS, 1.0F, 0.8F);
+                }
+                return InteractionResult.SUCCESS;
+            }
+            if (sill.isEmpty() && FlowerPots.isPot(stack)) {
+                if (!level.isClientSide()) {
+                    sill.setPot(player.hasInfiniteMaterials() ? stack.copyWithCount(1) : stack.split(1));
+                    level.playSound(null, pos, placeSound("stone"), SoundSource.BLOCKS, 1.0F, 0.8F);
+                }
+                return InteractionResult.SUCCESS;
+            }
+            if (sill.hasPot() && FlowerPots.isPlant(stack)) {
+                if (sill.hasPlant()) {
+                    return InteractionResult.CONSUME;
+                }
+                if (!level.isClientSide()) {
+                    sill.setPlant(player.hasInfiniteMaterials() ? stack.copyWithCount(1) : stack.split(1));
+                    player.awardStat(Stats.POT_FLOWER);
                 }
                 return InteractionResult.SUCCESS;
             }
@@ -111,6 +133,16 @@ public class WindowsillBlock extends BaseEntityBlock {
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         if (!(level.getBlockEntity(pos) instanceof WindowsillBlockEntity sill) || sill.isEmpty()) {
             return InteractionResult.PASS;
+        }
+        if (sill.hasPot()) {
+            // Like a flower pot that stands somewhere else, except that an empty one can be picked up.
+            if (!sill.hasPlant() && !player.getMainHandItem().isEmpty()) {
+                return InteractionResult.CONSUME;
+            }
+            if (!level.isClientSide()) {
+                PlayerItems.give(player, sill.takePlantOrPot());
+            }
+            return InteractionResult.SUCCESS;
         }
         if (sill.hasGifts()) {
             if (!level.isClientSide()) {

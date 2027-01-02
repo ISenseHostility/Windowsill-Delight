@@ -19,6 +19,7 @@ import net.minecraft.gametest.framework.GameTestGenerator;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestFunction;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
@@ -39,7 +40,9 @@ import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FlowerPotBlock;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
@@ -84,6 +87,10 @@ public class WindowsillTests {
         add(tests, "defaultBatch", "everyGiftRollGivesSomething", 100, WindowsillTests::everyGiftRollGivesSomething);
         add(tests, "defaultBatch", "snowFoxBringsOtherGifts", 100, WindowsillTests::snowFoxBringsOtherGifts);
         add(tests, "defaultBatch", "milestonesAreNoticed", 100, WindowsillTests::milestonesAreNoticed);
+        add(tests, "defaultBatch", "playersSeeAnEmptyWindowsill", 100, WindowsillTests::playersSeeAnEmptyWindowsill);
+        add(tests, "block_drops_off", "nothingGetsLostWithoutBlockDrops", 100, WindowsillTests::nothingGetsLostWithoutBlockDrops);
+        add(tests, "defaultBatch", "flowerPotStandsOnWindowsill", 100, WindowsillTests::flowerPotStandsOnWindowsill);
+        add(tests, "defaultBatch", "everyPottedPlantFits", 100, WindowsillTests::everyPottedPlantFits);
         return tests;
     }
 
@@ -167,6 +174,101 @@ public class WindowsillTests {
         sill.takeSlice();
         helper.destroyBlock(SILL);
         helper.assertItemEntityCountIs(fd("apple_pie_slice"), SILL, 2, 3);
+        helper.succeed();
+    }
+
+    private static void nothingGetsLostWithoutBlockDrops(GameTestHelper helper) {
+        GameRules.BooleanValue rule = helper.getLevel().getGameRules().getRule(GameRules.RULE_DOBLOCKDROPS);
+        rule.set(false, helper.getLevel().getServer());
+        try {
+            WindowsillBlockEntity sill = placeSill(helper, SILL);
+            putPie(helper, sill, 0);
+            click(helper, player(helper, new ItemStack(fd("iron_knife"))));
+            helper.assertTrue(onlyDrop(helper).is(fd("apple_pie_slice")), "Should drop the slice that was cut");
+            helper.killAllEntitiesOfClass(ItemEntity.class);
+            sill.gifts().set(0, new ItemStack(Items.EMERALD));
+            helper.getLevel().destroyBlock(helper.absolutePos(SILL), true);
+            Set<Item> drops = new HashSet<>();
+            helper.getEntities(EntityType.ITEM, SILL, 3).forEach(drop -> drops.add(drop.getItem().getItem()));
+            helper.assertTrue(drops.equals(Set.of(fd("apple_pie_slice"), Items.EMERALD)), "Should drop the pie and the gift, but not the windowsill, dropped " + drops);
+            helper.killAllEntitiesOfClass(ItemEntity.class);
+        } finally {
+            rule.set(true, helper.getLevel().getServer());
+        }
+        helper.succeed();
+    }
+
+    private static void playersSeeAnEmptyWindowsill(GameTestHelper helper) {
+        WindowsillBlockEntity sill = placeSill(helper, SILL);
+        WindowsillBlockEntity seen = new WindowsillBlockEntity(sill.getBlockPos(), sill.getBlockState());
+        seen.setPie(new ItemStack(fd("apple_pie")));
+        sill.setPie(new ItemStack(fd("apple_pie")));
+        sill.takeBackPie();
+        CompoundTag tag = ((ClientboundBlockEntityDataPacket) sill.getUpdatePacket()).getTag();
+        // The game of a player does nothing with an empty one.
+        helper.assertTrue(tag != null && !tag.isEmpty(), "Should tell players that nothing is left");
+        seen.loadWithComponents(tag, helper.getLevel().registryAccess());
+        helper.assertTrue(seen.isEmpty(), "Players should see that the pie is gone");
+        helper.succeed();
+    }
+
+    // ---- Flower pots ----
+
+    private static void flowerPotStandsOnWindowsill(GameTestHelper helper) {
+        WindowsillBlockEntity sill = placeSill(helper, SILL);
+        Player player = player(helper, new ItemStack(Items.FLOWER_POT, 2));
+        click(helper, player);
+        helper.assertTrue(sill.hasPot() && player.getMainHandItem().getCount() == 1, "The flower pot should be on the sill");
+        helper.assertBlockProperty(SILL, WindowsillBlock.OCCUPIED, true);
+        helper.assertTrue(sill.potState().is(Blocks.FLOWER_POT), "The flower pot should be empty");
+
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(fd("apple_pie")));
+        click(helper, player);
+        helper.assertTrue(!sill.hasPie() && player.getMainHandItem().is(fd("apple_pie")), "There should be no room for a pie");
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STONE));
+        click(helper, player);
+        helper.assertTrue(sill.hasPot() && !sill.hasPlant(), "Stone is not a plant");
+
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.POPPY, 2));
+        click(helper, player);
+        click(helper, player);
+        helper.assertTrue(sill.hasPlant() && player.getMainHandItem().getCount() == 1, "One poppy should be in the flower pot");
+        restart(helper, sill, tag -> {
+        });
+        helper.assertTrue(sill.potState().is(Blocks.POTTED_POPPY), "The poppy should still be there after a restart");
+
+        player.getInventory().clearContent();
+        click(helper, player);
+        helper.assertTrue(!sill.hasPlant() && sill.hasPot() && player.getMainHandItem().is(Items.POPPY), "An empty hand should take the poppy first");
+        player.getInventory().clearContent();
+        click(helper, player);
+        helper.assertTrue(sill.isEmpty() && player.getMainHandItem().is(Items.FLOWER_POT), "An empty hand should then take the flower pot");
+        helper.assertBlockProperty(SILL, WindowsillBlock.OCCUPIED, false);
+
+        sill.setPot(new ItemStack(Items.FLOWER_POT));
+        sill.setPlant(new ItemStack(Items.CACTUS));
+        helper.destroyBlock(SILL);
+        helper.assertItemEntityCountIs(Items.FLOWER_POT, SILL, 2, 1);
+        helper.assertItemEntityCountIs(Items.CACTUS, SILL, 2, 1);
+        helper.killAllEntitiesOfClass(ItemEntity.class);
+        helper.succeed();
+    }
+
+    private static void everyPottedPlantFits(GameTestHelper helper) {
+        WindowsillBlockEntity sill = placeSill(helper, SILL);
+        sill.setPot(new ItemStack(Items.FLOWER_POT));
+        int plants = 0;
+        for (Block block : BuiltInRegistries.BLOCK) {
+            if (!(block instanceof FlowerPotBlock pot) || pot.getPotted() == Blocks.AIR || !BuiltInRegistries.BLOCK.getKey(block).getNamespace().equals("minecraft")) {
+                continue;
+            }
+            Player player = player(helper, new ItemStack(pot.getPotted()));
+            click(helper, player);
+            helper.assertTrue(player.getMainHandItem().isEmpty() && sill.potState().is(block), block + " should fit, but the windowsill shows " + sill.potState());
+            helper.assertTrue(sill.takePlantOrPot().is(pot.getPotted().asItem()), block + " should give its plant back");
+            plants++;
+        }
+        helper.assertTrue(plants > 30, "Should have tried every plant, but only found " + plants);
         helper.succeed();
     }
 

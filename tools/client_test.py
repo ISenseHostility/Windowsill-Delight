@@ -272,6 +272,20 @@ class ClientCase(Case):
         game.shot("gifts-snow")
         self.server.ask("kill @e[type=fox]", "setblock 10 -59 62 air")
 
+        plants = [None, "poppy", "fern", "cactus", "azalea", "bamboo", "oak_sapling", "red_mushroom", "crimson_fungus", "blue_orchid"]
+        self.server.send(f"fill 9 {GROUND} 79 {10 + 2 * len(plants)} {GROUND + 4} 79 spruce_planks")
+        for i, plant in enumerate(plants):
+            self.server.send(f"setblock {10 + 2 * i} {GROUND + 1} 79 glass")
+            self.sill(10 + 2 * i, GROUND + 1, 80, self.flower_pot(plant and f"minecraft:{plant}"), self.woods[i])
+        for i in range(0, len(plants), 5):
+            self.tp(14.5 + 2 * i, GROUND + 0.6, 84, 180, 10)
+            game.shot(f"flower-pots-{i // 5 + 1}")
+        # Next to real ones, which should look the same.
+        self.server.send(f"setblock 11 {GROUND + 1} 80 potted_poppy")
+        self.server.send(f"setblock 13 {GROUND + 1} 80 potted_fern")
+        self.tp(12.2, GROUND + 0.5, 82, 165, 20)
+        game.shot("flower-pots-close")
+
         # Steam moves, and a cooled pie does not.
         self.sill(10, GROUND + 1, 60, self.pie(ticks=0))
         self.tp(10.5, GROUND + 0.6, 62.5, 180, 10)
@@ -329,12 +343,15 @@ class ClientCase(Case):
         # A player looks from a height of 1.62, or a bit less when sneaking.
         self.tp(x + 0.5, GROUND, z + 2.2, 180, 21)
         self.server.ask("clear Baker")
+        time.sleep(1)
+        empty = game.shot("play-0-empty-windowsill")
         self.hold("farmersdelight:apple_pie")
         game.shot("play-1-holding-a-pie")
         game.click()
         on_sill = lambda: self.block(x, y, z)  # noqa: E731
         self.check("a pie goes on the windowsill", wait_until(lambda: "farmersdelight:apple_pie" in on_sill(), 10) and "apple_pie" not in self.inventory(), on_sill())
-        game.shot("play-2-pie-on-windowsill")
+        shelf = (420, 250, 860, 480)
+        self.check("the pie can be seen", difference(empty, game.shot("play-2-pie-on-windowsill"), shelf) > 2)
 
         self.tp(x + 0.5, GROUND, z + 2.2, 180, 5)
         game.do("keydown", "Shift_L")
@@ -343,6 +360,10 @@ class ClientCase(Case):
         game.do("keyup", "Shift_L")
         self.tp(x + 0.5, GROUND, z + 2.2, 180, 21)
         self.check("a warm pie comes back", "farmersdelight:apple_pie" in self.inventory() and "Pie:" not in on_sill(), on_sill())
+        # The steam takes a while to disappear.
+        self.server.ask("clear Baker")
+        gone = wait_until(lambda: difference(empty, game.shot("play-2-pie-is-gone"), shelf) < 0.5, 15, 1)
+        self.check("the pie can no longer be seen", gone, difference(empty, game.shot("play-2-pie-is-gone"), shelf))
 
         self.hold("farmersdelight:apple_pie")
         game.click()
@@ -388,6 +409,34 @@ class ClientCase(Case):
         self.tp(x + 0.5, GROUND, z + 2.2, 180, 8)
         game.click()
         self.check("a windowsill goes on the wall", wait_until(lambda: "windowsilldelight:windowsill" in on_sill(), 10), on_sill())
+
+        self.flower_pot_like_a_player(game, x, y, z)
+
+    def flower_pot_like_a_player(self, game, x, y, z):
+        on_sill = lambda: self.block(x, y, z)  # noqa: E731
+        shelf = (420, 150, 860, 480)
+        self.server.ask("clear Baker", "kill @e[type=item]")
+        self.tp(x + 0.5, GROUND, z + 2.2, 180, 21)
+        time.sleep(1)
+        empty = game.shot("pot-0-empty-windowsill")
+        self.hold("minecraft:flower_pot")
+        game.click()
+        self.check("a flower pot goes on the windowsill", wait_until(lambda: "Pot:" in on_sill(), 10) and "flower_pot" not in self.inventory(), on_sill())
+        game.shot("pot-1-on-windowsill")
+        self.hold("minecraft:poppy")
+        game.click()
+        self.check("a poppy goes in the flower pot", wait_until(lambda: "Plant:" in on_sill(), 10) and "poppy" not in self.inventory(), on_sill())
+        time.sleep(1)
+        self.check("the flower pot can be seen", difference(empty, game.shot("pot-2-with-poppy"), shelf) > 1)
+        game.click()
+        self.check("a bare hand takes the poppy", wait_until(lambda: "minecraft:poppy" in self.inventory(), 10) and "Plant:" not in on_sill() and "Pot:" in on_sill(), on_sill())
+        self.server.ask("clear Baker")
+        time.sleep(0.5)
+        game.click()
+        self.check("a bare hand then takes the flower pot", wait_until(lambda: "minecraft:flower_pot" in self.inventory(), 10) and "Pot:" not in on_sill(), on_sill())
+        self.server.ask("clear Baker")
+        gone = wait_until(lambda: difference(empty, game.shot("pot-3-is-gone"), shelf) < 0.5, 15, 1)
+        self.check("the flower pot can no longer be seen", gone, difference(empty, game.shot("pot-3-is-gone"), shelf))
 
     def foxes(self, game):
         self.server.ask("clear Baker", "effect clear Baker")
