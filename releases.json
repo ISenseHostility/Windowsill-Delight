@@ -82,5 +82,11 @@
       "26.4.1-fabric": 10793906,
       "26.4.1-neoforge": 10793907
     }
+  },
+  "1.6.0": {
+    "status": "publishing",
+    "commit": "fb1290c",
+    "runs": [],
+    "files": {}
   }
 }
