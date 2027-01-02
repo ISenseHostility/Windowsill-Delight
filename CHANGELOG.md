@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.6.0
+
+Update the server and the game of the players together. Otherwise players cannot see flower pots on windowsills.
+
+**Flower pots**
+
+- No pie today? Put a flower pot on an empty windowsill, and use a flower, a sapling or any other plant that fits in a flower pot on it.
+- Use an empty hand to take the plant out again, and once more to take the flower pot.
+- There is room for a pie or a flower pot, not for both. Cats leave windowsills with a flower pot alone.
+
+**Fixes**
+
+- Minecraft 1.20.1 and 1.21.1: a pie that you took back or finished no longer stays visible on the windowsill. The same goes for gifts.
+- Slices, pies and gifts no longer disappear when you cut a pie or break a windowsill while the game rule `doTileDrops` (`block_drops` on 26.x) is off.
+
 ## 1.5.0
 
 **Cats**

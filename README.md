@@ -61,6 +61,10 @@ A small [Farmer's Delight](https://www.curseforge.com/minecraft/mc-mods/farmers-
 
 A cooled slice says in its tooltip which effects it gives, and for how long.
 
+### Flower pots
+
+No pie today? Use a flower pot on an empty windowsill, and then any plant that fits in a flower pot. An empty hand takes the plant out again, and then the flower pot. There is room for a pie or a flower pot, not for both.
+
 ### Cats
 
 A tame cat likes to nap on an empty windowsill. It hops up by itself when it is not sitting and you are around, as long as the windowsill is at most one block above the floor in front of it. Want the windowsill back? Use a pie on the edge of the shelf, and the cat makes room.
